@@ -1,0 +1,37 @@
+name: CI
+
+# Builds on every push to main and on pull requests
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build firmware
+        run: pio run -e feather_esp32c6
+
+      - name: Report binary size
+        run: |
+          SIZE=$(stat -c%s .pio/build/feather_esp32c6/firmware.bin)
+          echo "Firmware size: $SIZE bytes ($(( SIZE / 1024 )) KB)"
+          echo "OTA slot size: 4063232 bytes (3968 KB)"
+          if [ $SIZE -gt 4063232 ]; then
+            echo "ERROR: firmware exceeds OTA slot!"
+            exit 1
+          fi

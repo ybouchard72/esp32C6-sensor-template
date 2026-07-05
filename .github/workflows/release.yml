@@ -1,0 +1,61 @@
+name: Build & Release
+
+# Triggered when a version tag is pushed: git tag v1.0.0 && git push --tags
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # required to create GitHub Releases
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Set firmware version from tag
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "Version: $VERSION"
+          sed -i "s/CONFIG_APP_PROJECT_VER=.*/CONFIG_APP_PROJECT_VER=\"${VERSION}\"/" sdkconfig.defaults
+
+      - name: Build firmware
+        run: pio run -e feather_esp32c6
+
+      # Rename for clarity in the release assets
+      - name: Rename artifact
+        run: cp .pio/build/feather_esp32c6/firmware.bin firmware.bin
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Firmware ${{ github.ref_name }}"
+          body: |
+            ## ESP32-C6 Sensor Template ${{ github.ref_name }}
+
+            ### Installation initiale
+            ```
+            esptool.py --chip esp32c6 -p PORT erase_flash
+            esptool.py --chip esp32c6 -p PORT write_flash \
+              0x0     bootloader.bin \
+              0x8000  partitions.bin \
+              0xd000  ota_data_initial.bin \
+              0x20000 firmware.bin
+            ```
+
+            ### Mise à jour OTA
+            Le device télécharge automatiquement ce firmware.bin via OTA au prochain réveil.
+          files: firmware.bin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

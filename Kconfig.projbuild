@@ -1,0 +1,53 @@
+menu "Sensor Template Configuration"
+
+    config SENSOR_BATT_ADC_CHANNEL
+        int "Battery voltage ADC1 channel"
+        range 0 6
+        default 4
+        help
+            ADC1 channel connected to the battery voltage divider.
+            Adafruit ESP32-C6 Feather (#5933): channel 4 (GPIO4).
+
+    config SENSOR_BATT_DIVIDER_RATIO
+        int "Battery voltage divider ratio x100"
+        default 200
+        help
+            Ratio multiplied by 100. 200 = 2:1 divider (ADC reads
+            half of battery voltage). Adafruit Feather uses 2x 100kΩ.
+
+    config SENSOR_DEV_MODE
+        bool "Enable development mode (hardcoded credentials)"
+        default n
+        help
+            Injects WiFi credentials and server URLs at build time
+            so the device connects without BLE provisioning.
+            NEVER enable in production firmware.
+
+    if SENSOR_DEV_MODE
+
+        config SENSOR_DEV_WIFI_SSID
+            string "Dev WiFi SSID"
+            default ""
+
+        config SENSOR_DEV_WIFI_PASS
+            string "Dev WiFi password"
+            default ""
+
+        config SENSOR_DEV_GITHUB_URL
+            string "Dev GitHub releases API URL"
+            default ""
+            help
+                Full GitHub API URL, e.g.:
+                https://api.github.com/repos/USER/REPO/releases/latest
+
+        config SENSOR_DEV_CONFIG_URL
+            string "Dev remote config URL"
+            default ""
+
+        config SENSOR_DEV_CONFIG_TOKEN
+            string "Dev config Bearer token"
+            default ""
+
+    endif # SENSOR_DEV_MODE
+
+endmenu
