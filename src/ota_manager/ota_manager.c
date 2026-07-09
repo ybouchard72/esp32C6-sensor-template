@@ -1,11 +1,13 @@
 #include "ota_manager.h"
 #include "nvs_manager/nvs_manager.h"
 #include "json_utils/json_utils.h"
+#include "led_indicator/led_indicator.h"
 #include "esp_log.h"
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
+#include "esp_ota_ops.h"
+#include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
-#include "esp_app_format.h"
 #include "esp_system.h"
 #include <string.h>
 #include <stdlib.h>
@@ -96,6 +98,11 @@ static esp_err_t resolve_firmware_url(const char *api_url, char *fw_url, size_t 
     return ESP_OK;
 }
 
+void ota_manager_mark_valid(void)
+{
+    esp_ota_mark_app_valid_cancel_rollback();
+}
+
 ota_mgr_result_t ota_manager_check(void)
 {
     char api_url[256] = {0};
@@ -115,6 +122,7 @@ ota_mgr_result_t ota_manager_check(void)
     }
 
     ESP_LOGI(TAG, "Téléchargement: %.80s...", fw_url);
+    led_indicator_set(LED_OTA);
 
     esp_http_client_config_t http_cfg = {
         .url               = fw_url,

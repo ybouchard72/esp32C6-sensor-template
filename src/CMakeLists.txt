@@ -1,17 +1,29 @@
-FILE(GLOB_RECURSE app_sources ${CMAKE_SOURCE_DIR}/src/*.*)
-
 idf_component_register(
-    SRCS ${app_sources}
+    SRCS
+        "main.c"
+        "led_indicator/led_indicator.c"
+        "nvs_manager/nvs_manager.c"
+        "wifi_manager/wifi_manager.c"
+        "softap_provisioning/softap_provisioning.c"
+        "json_utils/json_utils.c"
+        "config_manager/config_manager.c"
+        "ota_manager/ota_manager.c"
+        "influx_client/influx_client.c"
+        "battery_monitor/battery_monitor.c"
     INCLUDE_DIRS "."
     REQUIRES
-        nvs_flash
-        esp_wifi
-        esp_event
-        esp_netif
         driver
         esp_timer
+        led_strip
+        esp_wifi
+        esp_netif
+        nvs_flash
+        esp_event
+        esp_http_server
         esp_http_client
         esp_https_ota
         app_update
+        esp_app_format
         esp_adc
+        mbedtls
 )

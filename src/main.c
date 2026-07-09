@@ -1,88 +1,142 @@
 #include "freertos/FreeRTOS.h"
-#include "esp_log.h"
-#include "esp_sleep.h"
-#include "esp_ota_ops.h"
+#include "freertos/task.h"
 #include "nvs_flash.h"
-
-#include "boot_manager/boot_manager.h"
-#include "nvs_manager/nvs_manager.h"
+#include "esp_sleep.h"
+#include "esp_system.h"
+#include "esp_log.h"
+#include "driver/gpio.h"
+#include "led_indicator/led_indicator.h"
 #include "wifi_manager/wifi_manager.h"
+#include "nvs_manager/nvs_manager.h"
 #include "config_manager/config_manager.h"
 #include "ota_manager/ota_manager.h"
-#include "battery_monitor/battery_monitor.h"
-#include "influx_client/influx_client.h"
 
-#define TAG "main"
+#define TAG              "main"
+#define RED_LED_GPIO     15
+#define NVS_KEY_RST_CNT  "rst_count"
+#define NVS_KEY_PEND_RST "pending_rst"
+
+static void red_blink(int n)
+{
+    gpio_set_direction(RED_LED_GPIO, GPIO_MODE_OUTPUT);
+    for (int i = 0; i < n; i++) {
+        gpio_set_level(RED_LED_GPIO, 1);
+        vTaskDelay(pdMS_TO_TICKS(120));
+        gpio_set_level(RED_LED_GPIO, 0);
+        vTaskDelay(pdMS_TO_TICKS(120));
+    }
+}
 
 void app_main(void)
 {
-    // Confirm OTA validity early — prevents rollback on next deep-sleep restart.
-    // Safe to call even when no OTA update is pending.
-    esp_ota_mark_app_valid_cancel_rollback();
+    nvs_flash_init();
 
-    esp_err_t ret = nvs_flash_init();
-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        nvs_flash_erase();
-        nvs_flash_init();
+    esp_reset_reason_t reason  = esp_reset_reason();
+    uint32_t           pending = nvs_mgr_get_u32(NVS_NS_CFG, NVS_KEY_PEND_RST, 0);
+
+    // -------------------------------------------------------
+    // État "factory reset en attente de confirmation"
+    // -------------------------------------------------------
+    if (pending) {
+        if (reason == ESP_RST_SW) {
+            // Notre propre redémarrage après 3×RST — countdown 15s
+            // Un seul RST pendant ce temps annule tout
+            ESP_LOGW(TAG, "Factory reset en attente — pressez RST pour annuler (15s)");
+            gpio_set_direction(RED_LED_GPIO, GPIO_MODE_OUTPUT);
+            for (int i = 0; i < 30; i++) {           // 30 × 500ms = 15s
+                gpio_set_level(RED_LED_GPIO, i % 2);  // Blink 1Hz
+                vTaskDelay(pdMS_TO_TICKS(500));
+            }
+            gpio_set_level(RED_LED_GPIO, 0);
+            // Expiré sans intervention → factory reset confirmé
+            ESP_LOGW(TAG, "Confirmé — NVS effacé");
+            nvs_mgr_erase_all();
+            esp_restart();
+        } else if (reason == ESP_RST_EXT) {
+            // Utilisateur a pressé RST → annulation
+            ESP_LOGI(TAG, "Factory reset annulé");
+            nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_PEND_RST, 0);
+            nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_RST_CNT,  0);
+            // Fall-through → boot normal, credentials intacts
+        } else {
+            // Power-on, watchdog, brownout → annulation par sécurité
+            ESP_LOGI(TAG, "Factory reset annulé (power cycle / WDT)");
+            nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_PEND_RST, 0);
+            nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_RST_CNT,  0);
+        }
     }
 
-    boot_manager_init();
+    // -------------------------------------------------------
+    // Détection 3×RST
+    // -------------------------------------------------------
+    uint32_t rst_count = nvs_mgr_get_u32(NVS_NS_CFG, NVS_KEY_RST_CNT, 0) + 1;
+    nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_RST_CNT, rst_count);
 
-    if (boot_manager_get_reason() == BOOT_REASON_FACTORY_RESET) {
-        ESP_LOGW(TAG, "Factory reset: effacement NVS");
-        nvs_mgr_erase_all();
+    if (rst_count == 2) {
+        red_blink(2);  // Indice : "encore un RST pour factory reset"
+    } else if (rst_count >= 3) {
+        ESP_LOGW(TAG, "3×RST — déclenchement factory reset");
+        red_blink(5);  // 5 flashs rapides : "compris, compte à rebours démarre"
+        nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_PEND_RST, 1);
+        nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_RST_CNT,  0);
+        esp_restart();
     }
 
-    // --- Batterie ---
-    battery_monitor_init();
-    int  batt_pct = battery_monitor_get_percent();
-    bool batt_low = battery_monitor_is_low();
-    ESP_LOGI(TAG, "Batterie: %d%%%s", batt_pct, batt_low ? " (faible)" : "");
+    // -------------------------------------------------------
+    // Boot normal
+    // -------------------------------------------------------
+    led_indicator_init();
 
-    // --- WiFi ---
+    bool normal_wakeup = (esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER)) != 0;
+
+    if (normal_wakeup) {
+        ESP_LOGI(TAG, "Wakeup timer — mode silencieux");
+        led_indicator_silence(true);
+    } else {
+        ESP_LOGI(TAG, "Premier boot / reset manuel");
+        led_indicator_set(LED_BOOT);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        led_indicator_set(LED_OFF);
+    }
+
     wifi_manager_init();
-    wifi_mgr_result_t wifi_res = wifi_manager_connect(10000);
+    wifi_mgr_result_t result = wifi_manager_connect(10000);
 
-    if (wifi_res != WIFI_MGR_OK) {
-        boot_manager_on_wifi_fail();
-        uint32_t fails    = boot_manager_get_wifi_fail_count();
-        uint32_t penalty  = (fails > 3) ? 3 : fails + 1;
-        uint32_t interval = NVS_DEFAULT_SLEEP_S * penalty;
-        ESP_LOGW(TAG, "WiFi échoué - sleep %lus (x%u)", (unsigned long)interval, penalty);
-        esp_sleep_enable_timer_wakeup((uint64_t)interval * 1000000ULL);
-        esp_deep_sleep_start();
+    if (result == WIFI_MGR_OK) {
+        ESP_LOGI(TAG, "WiFi connecté");
+
+        // 1. Confirmer que ce firmware fonctionne (annule rollback OTA)
+        ota_manager_mark_valid();
+
+        // 2. Mettre à jour la config distante si une nouvelle version est disponible
+        config_manager_fetch();
+
+        // 3. Vérifier et télécharger le firmware (reboot si mise à jour)
+        ota_manager_check();
+
+        // 4. Démonstration : clignotement LED à la fréquence provisionnée
+        //    (désactivé lors des réveils deep sleep normaux)
+        if (!normal_wakeup) {
+            uint32_t blink_ms = nvs_mgr_get_u32(NVS_NS_CFG, NVS_KEY_BLINK_MS, 500);
+            ESP_LOGI(TAG, "blink_ms depuis NVS: %"PRIu32, blink_ms);
+            led_indicator_set_blink_ms(blink_ms);
+            led_indicator_set(LED_BLINK_DEMO);
+            vTaskDelay(pdMS_TO_TICKS(blink_ms * 10));
+            led_indicator_set(LED_OFF);
+        }
+    } else if (result == WIFI_MGR_TIMEOUT) {
+        ESP_LOGW(TAG, "WiFi timeout");
+        led_indicator_set(LED_WIFI_TIMEOUT);
+    } else {
+        ESP_LOGE(TAG, "WiFi échoué");
+        led_indicator_set(LED_ERROR);
     }
 
-    boot_manager_on_wifi_success();
+    // Boot stable → remet le compteur à zéro
+    nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_RST_CNT, 0);
 
-    // --- Config distante ---
-    config_manager_fetch();
-
-    // --- OTA (peut redémarrer ici si mise à jour disponible) ---
-    ota_manager_check();
-
-    // --- Capteur (projet-spécifique) ---
-    // TODO: remplacer par la lecture réelle du capteur
-    // sensor_data_t data;
-    // sensor_read(&data);
-
-    // --- InfluxDB ---
-    // TODO: construire la ligne avec les données réelles du capteur
-    char line[128];
-    char device[32] = "template";
-    nvs_mgr_get_str(NVS_NS_CFG, NVS_KEY_DEVICE_NAME, device, sizeof(device));
-    snprintf(line, sizeof(line), "system,device=%s battery_pct=%d", device, batt_pct);
-    influx_client_post_line(line);
-
-    wifi_manager_disconnect();
-
-    // --- Deep sleep ---
-    uint32_t sleep_s = nvs_mgr_get_u32(NVS_NS_CFG, NVS_KEY_SLEEP_INTERVAL, NVS_DEFAULT_SLEEP_S);
-    uint32_t mul     = batt_low
-        ? nvs_mgr_get_u32(NVS_NS_CFG, NVS_KEY_BATT_LOW_MUL, NVS_DEFAULT_BATT_MUL)
-        : 1;
-
-    ESP_LOGI(TAG, "Deep sleep %lus (x%u)...", (unsigned long)sleep_s, mul);
-    esp_sleep_enable_timer_wakeup((uint64_t)sleep_s * mul * 1000000ULL);
-    esp_deep_sleep_start();
+    // TODO: lectures capteurs, upload, deep sleep
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(5000));
+    }
 }

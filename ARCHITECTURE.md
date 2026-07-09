@@ -14,7 +14,8 @@ La contrainte principale du template est de combiner **deep sleep** et **mise à
 |---|---|---|
 | Framework | ESP-IDF natif | APIs deep sleep et OTA natives, FreeRTOS, contrôle complet du cycle de boot |
 | Outillage | PlatformIO + VS Code | Gestion des dépendances, multi-environnements, CI/CD |
-| Langage | C/C++ | Requis par ESP-IDF |
+| Langage | C | Requis par ESP-IDF |
+| Provisioning | SoftAP + formulaire web | Fonctionne depuis n'importe quel téléphone, aucune app requise |
 | Source OTA | GitHub Releases | CI/CD automatique via GitHub Actions, historique de versions |
 | Config distante | HTTPS JSON sur serveur domestique | Contrôle total, zéro dépendance cloud externe |
 | Base de données | InfluxDB3 Core (auto-hébergé) | Line protocol HTTP simple |
@@ -25,11 +26,21 @@ La contrainte principale du template est de combiner **deep sleep** et **mise à
 
 | Chip | Support | Notes |
 |---|---|---|
-| ESP32 (original) | Complet | Board de dev : Adafruit Huzzah32 Feather |
-| ESP32-S3 | Complet | Plus de RAM, BLE 5 amélioré |
-| ESP32-C3 | Complet | Budget, RISC-V, BLE 5 |
-| ESP32-C6 | Complet | WiFi 6, BLE 5.3, le plus moderne |
+| ESP32-C6 | Référence | Board de dev : Adafruit ESP32-C6 Feather STEMMA QT |
+| ESP32-C3 | Prévu | Budget, RISC-V, BLE 5 |
+| ESP32-S3 | Prévu | Plus de RAM |
+| ESP32 (original) | Prévu | Xtensa dual-core |
 | ESP8266 | Non supporté | Pas d'ESP-IDF, écosystème en fin de vie |
+
+### Adafruit ESP32-C6 Feather (board de référence)
+
+| GPIO | Fonction | Notes |
+|---|---|---|
+| 9 | NeoPixel data (WS2812B) | RMT — pris en charge après `led_indicator_init()` |
+| 20 | NeoPixel power enable | Actif HIGH |
+| 15 | LED rouge | Disponible avant init NeoPixel — utilisée pour factory reset |
+
+> **Note ESP32-C6 :** Contrairement à l'ESP32 original, le bouton RST cause un reset complet incluant le domaine RTC/LP. Les variables `RTC_DATA_ATTR` ne survivent **pas** aux presses RST sur ce chip — utiliser NVS pour tout état à persister entre resets.
 
 ---
 
@@ -40,13 +51,17 @@ La contrainte principale du template est de combiner **deep sleep** et **mise à
 ```
 Flash USB (une seule fois, au bureau)
     ↓
-Sur site — Provisioning BLE (automatique si NVS vide) :
-    WiFi SSID + password
-    GitHub release URL
-    Config file URL
-    Config access token
-    ↓
-Reboot → opération normale
+Sur site — Provisioning SoftAP (automatique si NVS vide) :
+    LED bleue clignote lentement = AP actif
+    Connecter le téléphone au réseau WiFi "Setup-XXYYZZ" (derniers 3 octets MAC)
+    Ouvrir http://192.168.4.1 dans le navigateur
+    Formulaire de configuration :
+        WiFi SSID   → liste déroulante des réseaux scannés + saisie manuelle
+        Mot de passe WiFi
+        GitHub Release URL  (pré-rempli : https://api.github.com/repos/)
+        Config URL          (pré-rempli : https://votre-serveur.ddns.net/)
+        Token d'accès config
+    Soumettre → device sauvegarde en NVS → reboot → opération normale
 ```
 
 ### 2. Cycle normal (chaque réveil)
@@ -54,7 +69,7 @@ Reboot → opération normale
 ```
 Boot / Réveil deep sleep
     ↓
-Lire tension batterie (ADC)
+Détection triple-RST (voir Factory reset)
     ↓
 Connexion WiFi (timeout : 10s)
     ├─ Échec → sleep avec pénalité (intervalle × multiplicateur)
@@ -74,43 +89,84 @@ Calculer prochain intervalle (config × facteur batterie)
 Deep sleep
 ```
 
-### 3. Factory reset
+### 3. Factory reset — Triple RST avec annulation
 
-Maintenir le bouton BOOT (GPIO0) pendant un reset → NVS effacé → retour en mode provisioning BLE.
+Le factory reset efface tout le NVS (credentials WiFi, URLs, tokens). Il se déclenche en 3 presses RST rapides, avec une fenêtre d'annulation de 15 secondes pour éviter les effacements accidentels.
+
+```
+RST × 1  →  Boot normal
+RST × 2  →  2 clignotements rouges (LED GPIO15) — indice : "encore un"
+RST × 3  →  5 flashs rouges rapides → reboot
+               ↓
+         LED rouge clignote à 1Hz pendant 15 secondes
+               ├─ RST pressé pendant le compte à rebours
+               │       → Factory reset ANNULÉ
+               │       → Boot normal avec credentials existants
+               │
+               └─ 15s écoulées sans action
+                       → NVS effacé
+                       → Reboot en mode provisioning (LED bleue)
+```
+
+**Comportements :**
+- Power cycle pendant le compte à rebours → annulation automatique (sécurité)
+- Les 3 RSTs doivent se faire avant que le device complète sa connexion WiFi (fenêtre ~10s)
+- Une fois le NVS effacé, seul un re-provisioning permet de récupérer — il n'y a pas de backup
+
+---
+
+## Indicateur LED (NeoPixel WS2812B)
+
+| État | Couleur | Motif | Visible en mode silencieux ? |
+|---|---|---|---|
+| `LED_BOOT` | Blanc | Fixe 300ms | Oui |
+| `LED_PROV_WAIT` | Bleu | Lent (800ms) | Oui |
+| `LED_PROV_ACTIVE` | Bleu | Fixe | Oui |
+| `LED_WIFI_TIMEOUT` | Rouge | Lent (800ms) | Oui |
+| `LED_OTA` | Magenta | Rapide (250ms) | Oui |
+| `LED_ERROR` | Rouge | Fixe | Oui |
+| `LED_ERROR_BLINK` | Rouge | Rapide (250ms) | Oui |
+| `LED_WIFI_CONNECTING` | Jaune | Rapide (250ms) | **Non** |
+| `LED_WIFI_OK` | Vert | Fixe | **Non** |
+| `LED_BLINK_DEMO` | Vert | Période variable | **Non** |
+
+**Mode silencieux :** activé sur les réveils deep sleep (timer). Les états de progression (connecting, OK, demo) sont supprimés pour économiser l'énergie et éviter d'inutilement allumer les LEDs lors des cycles normaux.
+
+**LED rouge GPIO15 :** utilisée exclusivement pour les retours visuels de factory reset (avant l'initialisation du NeoPixel).
 
 ---
 
 ## Stockage NVS
 
-Le NVS (Non-Volatile Storage) est une partition flash séparée des partitions app. Elle **survit aux mises à jour OTA**.
+Le NVS (Non-Volatile Storage) est une partition flash séparée. Elle **survit aux mises à jour OTA** et à tous les types de reset sauf un effacement explicite.
 
-### Catégorie A — Provisioning BLE
-*Configuré une fois sur site. Modifiable uniquement par factory reset + re-provisioning.*
+### Namespace `prov` — Provisioning
+*Configuré une fois sur site via le formulaire web. Modifiable uniquement par factory reset + re-provisioning.*
 
-| Clé | Description |
-|---|---|
-| `wifi_ssid` | SSID du réseau WiFi |
-| `wifi_password` | Mot de passe WiFi |
-| `github_release_url` | URL de l'API GitHub Releases du projet |
-| `config_url` | URL du fichier de config sur le serveur |
-| `config_token` | Bearer token pour accéder au fichier config |
+| Clé | Type | Description |
+|---|---|---|
+| `wifi_ssid` | str | SSID du réseau WiFi |
+| `wifi_pass` | str | Mot de passe WiFi |
+| `github_url` | str | URL API GitHub Releases |
+| `config_url` | str | URL du fichier de config JSON |
+| `cfg_token` | str | Bearer token pour config URL |
 
-### Catégorie B — Config distante (cache NVS)
-*Source de vérité : fichier JSON sur serveur. NVS = cache local (fallback si serveur inaccessible).*
+### Namespace `cfg` — Config distante (cache) + état interne
+*Sources de vérité : fichier JSON distant pour la config, code firmware pour l'état interne.*
 
-| Clé | Description |
-|---|---|
-| `config_version` | Version du fichier config (pour détecter les changements) |
-| `influx_url` | URL de l'instance InfluxDB3 |
-| `influx_token` | Token d'authentification InfluxDB |
-| `influx_bucket` | Bucket de destination |
-| `sleep_interval_s` | Intervalle de sleep en secondes |
-| `device_name` | Nom de l'appareil (utilisé comme tag InfluxDB) |
-| `batt_low_threshold` | Seuil batterie faible (%) |
-| `batt_low_multiplier` | Multiplicateur d'intervalle si batterie faible |
-
-### Paramètres projet spécifiques
-Chaque projet peut ajouter ses propres clés NVS via le fichier config distant.
+| Clé | Type | Description |
+|---|---|---|
+| `cfg_version` | str | Version config (détection changements) |
+| `sleep_s` | u32 | Intervalle deep sleep (secondes) |
+| `device_name` | str | Nom du device (tag InfluxDB) |
+| `influx_url` | str | URL instance InfluxDB3 |
+| `influx_token` | str | Token auth InfluxDB |
+| `influx_bucket` | str | Bucket InfluxDB |
+| `batt_low_thr` | u32 | Seuil batterie faible (%) |
+| `batt_low_mul` | u32 | Multiplicateur intervalle si batterie faible |
+| `blink_ms` | u32 | **Démo :** fréquence clignotement LED post-connexion |
+| `rst_count` | u32 | Compteur resets consécutifs (factory reset) |
+| `pending_rst` | u32 | Flag : factory reset en attente de confirmation |
 
 ---
 
@@ -119,8 +175,8 @@ Chaque projet peut ajouter ses propres clés NVS via le fichier config distant.
 Hébergé sur le serveur domestique. Un fichier par appareil.
 
 ```
-GET https://serveur-local/configs/{device_name}.json
-Authorization: Bearer {config_token}
+GET https://votre-serveur/configs/{device_name}.json
+Authorization: Bearer {cfg_token}
 ```
 
 ### Format
@@ -159,31 +215,32 @@ Appareils détectent la nouvelle version au prochain réveil
 ### Flux sur l'appareil
 
 1. GET `https://api.github.com/repos/{owner}/{repo}/releases/latest`
-2. Comparer `tag_name` avec la version embarquée dans le firmware (`esp_app_get_description()`)
+2. Comparer `tag_name` avec la version embarquée (`esp_app_get_description()`)
 3. Si différent → télécharger le `.bin` via `esp_https_ota`
 4. Reboot → nouveau firmware actif
 
 ### Contraintes techniques
-- Certificat root CA (DigiCert) embarqué dans le firmware pour valider GitHub HTTPS
+- Bundle de certificats Mozilla embarqué (mbedTLS) pour valider HTTPS GitHub, InfluxDB, config serveur
 - `esp_https_ota` configuré pour suivre les redirections (GitHub CDN)
-- Deux partitions app OTA (`ota_0` / `ota_1`) dans la partition table
+- Deux partitions app OTA (`ota_0` / `ota_1`) — rollback automatique si le firmware ne valide pas son boot
 
 ---
 
 ## Composants du template
 
-| Composant | Rôle |
-|---|---|
-| `boot_manager` | Distingue premier boot / réveil deep sleep / factory reset |
-| `wifi_manager` | Connexion rapide (credentials NVS) + mode provisioning BLE |
-| `ble_provisioning` | Réception des credentials initiaux via BLE (ESP-IDF `wifi_provisioning`) |
-| `ota_manager` | Vérification et téléchargement firmware depuis GitHub Releases |
-| `config_manager` | Fetch config JSON distant + cache NVS |
-| `nvs_manager` | Couche d'abstraction lecture/écriture NVS |
-| `influx_client` | POST line protocol vers InfluxDB3 |
-| `battery_monitor` | Lecture tension via ADC, calcul pourcentage |
-| `sleep_manager` | Calcul intervalle + entrée deep sleep propre |
-| `sensor_interface` | Interface abstraite que chaque projet implémente |
+| Composant | État | Rôle |
+|---|---|---|
+| `main.c` | ✅ Implémenté | Orchestration boot, factory reset triple-RST |
+| `led_indicator` | ✅ Implémenté | NeoPixel WS2812B, états LED, mode silencieux |
+| `nvs_manager` | ✅ Implémenté | Abstraction lecture/écriture NVS (str + u32) |
+| `wifi_manager` | ✅ Implémenté | Connexion WiFi STA, déclenchement provisioning |
+| `softap_provisioning` | ✅ Implémenté | AP WiFi + scan réseaux + formulaire HTTP 192.168.4.1 |
+| `ota_manager` | ✅ Implémenté | Vérification et téléchargement firmware GitHub Releases |
+| `config_manager` | ✅ Implémenté | Fetch config JSON distant + cache NVS |
+| `influx_client` | ✅ Implémenté | POST line protocol vers InfluxDB3 |
+| `battery_monitor` | ✅ Implémenté | Lecture tension ADC, calcul pourcentage (courbe LiPo) |
+| `sleep_manager` | 🔲 À faire | Calcul intervalle + entrée deep sleep |
+| `sensor_interface` | 🔲 À faire | Interface abstraite à implémenter par projet |
 
 ---
 
@@ -191,9 +248,9 @@ Appareils détectent la nouvelle version au prochain réveil
 
 | Donnée | En transit | Au repos |
 |---|---|---|
-| Credentials WiFi | BLE (chiffré, local) | NVS (flash ESP32) |
-| GitHub URL / Config URL | BLE | NVS |
-| Config access token | BLE | NVS |
+| Credentials WiFi | SoftAP local (réseau fermé, pas d'Internet) | NVS (flash ESP32) |
+| GitHub URL / Config URL | SoftAP local | NVS |
+| Config access token | SoftAP local | NVS |
 | Fichier config (tokens inclus) | HTTPS | Serveur domestique (contrôlé) |
 | Token InfluxDB | HTTPS (config fetch) | NVS (cache) + serveur |
 
@@ -201,14 +258,14 @@ Appareils détectent la nouvelle version au prochain réveil
 
 ---
 
-## Partition table
+## Partition table (4MB flash)
 
 ```
-nvs          4KB    ← credentials + config cache (survit OTA)
-phy_init     4KB    ← calibration radio
-ota_data    32KB    ← métadonnées OTA actif
-ota_0        2MB    ← slot firmware A
-ota_1        2MB    ← slot firmware B
+nvs          24KB   0x9000   ← credentials + config cache (survit OTA)
+phy_init      4KB   0xF000   ← calibration radio
+ota_data      8KB   0x10000  ← métadonnées OTA actif
+ota_0         2MB   0x20000  ← slot firmware A
+ota_1         2MB   0x200000 ← slot firmware B
 ```
 
 ---
@@ -217,25 +274,24 @@ ota_1        2MB    ← slot firmware B
 
 ```
 esp32-sensor-template/
-├── platformio.ini          ← config boards, framework, dépendances
-├── partitions.csv          ← partition table custom
+├── platformio.ini              ← config boards, framework, flash size
+├── partitions.csv              ← partition table custom 4MB
+├── sdkconfig.defaults          ← config ESP-IDF (console USB, flash, TLS...)
 ├── CMakeLists.txt
-├── src/
-│   ├── main.c              ← app_main(), orchestration du cycle
-│   ├── boot_manager/
-│   ├── wifi_manager/
-│   ├── ble_provisioning/
-│   ├── ota_manager/
-│   ├── config_manager/
-│   ├── nvs_manager/
-│   ├── influx_client/
-│   ├── battery_monitor/
-│   ├── sleep_manager/
-│   └── sensor_interface/   ← interface abstraite
-├── components/             ← composants projet-spécifiques
-└── .github/
-    └── workflows/
-        └── release.yml     ← build + publish GitHub Release sur git tag
+└── src/
+    ├── idf_component.yml       ← dépendances (led_strip ≥3.0)
+    ├── CMakeLists.txt
+    ├── main.c                  ← app_main(), orchestration, factory reset
+    ├── led_indicator/          ← ✅ NeoPixel + LED rouge
+    ├── nvs_manager/            ← ✅ abstraction NVS
+    ├── wifi_manager/           ← ✅ connexion WiFi + déclenchement provisioning
+    ├── softap_provisioning/    ← ✅ AP WiFi + formulaire web
+    ├── ota_manager/            ← ✅ GitHub Releases + esp_https_ota
+    ├── config_manager/         ← ✅ HTTPS GET + cache NVS
+    ├── influx_client/          ← ✅ POST line protocol
+    ├── battery_monitor/        ← ✅ ADC oneshot + courbe LiPo
+    ├── sleep_manager/          ← 🔲 à implémenter
+    └── sensor_interface/       ← 🔲 interface abstraite, par projet
 ```
 
 ---
