@@ -1,5 +1,5 @@
 #include "influx_client.h"
-#include "nvs_manager/nvs_manager.h"
+#include "config_manager/config_manager.h"
 #include "esp_log.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
@@ -14,12 +14,12 @@ esp_err_t influx_client_post_line(const char *line)
     char token[128]    = {0};
     char bucket[64]    = {0};
 
-    nvs_mgr_get_str(NVS_NS_CFG, NVS_KEY_INFLUX_URL,    base_url, sizeof(base_url));
-    nvs_mgr_get_str(NVS_NS_CFG, NVS_KEY_INFLUX_TOKEN,  token,    sizeof(token));
-    nvs_mgr_get_str(NVS_NS_CFG, NVS_KEY_INFLUX_BUCKET, bucket,   sizeof(bucket));
+    config_get_str("influx_url",    base_url, sizeof(base_url));
+    config_get_str("influx_token",  token,    sizeof(token));
+    config_get_str("influx_bucket", bucket,   sizeof(bucket));
 
     if (base_url[0] == '\0' || bucket[0] == '\0') {
-        ESP_LOGW(TAG, "InfluxDB non configuré en NVS");
+        ESP_LOGW(TAG, "InfluxDB non configuré");
         return ESP_ERR_INVALID_STATE;
     }
 

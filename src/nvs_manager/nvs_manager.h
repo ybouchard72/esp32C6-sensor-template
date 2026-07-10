@@ -25,20 +25,7 @@
 // Clés - Config distante (NVS_NS_CFG)
 // -------------------------------------------------------
 #define NVS_KEY_CFG_VERSION    "cfg_version"    // Version config (détection changement)
-#define NVS_KEY_SLEEP_INTERVAL "sleep_s"        // Intervalle deep sleep en secondes
-#define NVS_KEY_DEVICE_NAME    "device_name"    // Nom du device (tag InfluxDB)
-#define NVS_KEY_INFLUX_URL     "influx_url"     // URL instance InfluxDB3
-#define NVS_KEY_INFLUX_TOKEN   "influx_token"   // Token auth InfluxDB
-#define NVS_KEY_INFLUX_BUCKET  "influx_bucket"  // Bucket InfluxDB
-#define NVS_KEY_BATT_LOW_THR   "batt_low_thr"   // Seuil batterie faible (%)
-#define NVS_KEY_BATT_LOW_MUL   "batt_low_mul"   // Multiplicateur intervalle batt faible
-
-// -------------------------------------------------------
-// Valeurs par défaut
-// -------------------------------------------------------
-#define NVS_DEFAULT_SLEEP_S     300   // 5 minutes
-#define NVS_DEFAULT_BATT_THR    20    // 20%
-#define NVS_DEFAULT_BATT_MUL    3     // x3 si batterie faible
+#define NVS_KEY_CFG_JSON       "cfg_json"       // JSON brut de la config distante (cache)
 
 // -------------------------------------------------------
 // API

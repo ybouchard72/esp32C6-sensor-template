@@ -1,5 +1,5 @@
 #include "battery_monitor.h"
-#include "nvs_manager/nvs_manager.h"
+#include "config_manager/config_manager.h"
 #include "esp_log.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
@@ -99,6 +99,6 @@ int battery_monitor_get_percent(void)
 
 bool battery_monitor_is_low(void)
 {
-    uint32_t thr = nvs_mgr_get_u32(NVS_NS_CFG, NVS_KEY_BATT_LOW_THR, NVS_DEFAULT_BATT_THR);
+    int32_t thr = config_get_int("batt_low_threshold", 20);
     return battery_monitor_get_percent() < (int)thr;
 }

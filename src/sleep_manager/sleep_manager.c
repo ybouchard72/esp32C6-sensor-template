@@ -1,5 +1,5 @@
 #include "sleep_manager.h"
-#include "nvs_manager/nvs_manager.h"
+#include "config_manager/config_manager.h"
 #include "battery_monitor/battery_monitor.h"
 #include "esp_sleep.h"
 #include "esp_log.h"
@@ -8,10 +8,10 @@
 
 void sleep_manager_enter(void)
 {
-    uint32_t interval_s = nvs_mgr_get_u32(NVS_NS_CFG, NVS_KEY_SLEEP_INTERVAL, NVS_DEFAULT_SLEEP_S);
+    uint32_t interval_s = (uint32_t)config_get_int("sleep_interval", 300);
 
     if (battery_monitor_is_low()) {
-        uint32_t mul = nvs_mgr_get_u32(NVS_NS_CFG, NVS_KEY_BATT_LOW_MUL, NVS_DEFAULT_BATT_MUL);
+        uint32_t mul = (uint32_t)config_get_int("batt_low_multiplier", 3);
         interval_s  *= mul;
         ESP_LOGW(TAG, "Batterie faible — intervalle x%u = %us", (unsigned)mul, (unsigned)interval_s);
     } else {

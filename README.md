@@ -141,24 +141,20 @@ pio run -e feather_esp32c6 --target menuconfig
 
 ## Étape 3 — Ajouter le code capteur
 
-Ouvrir `src/main.c` et trouver le bloc TODO vers le bas :
+Ouvrir `src/main.c`, trouver le bloc TODO vers le bas et le remplacer. Tout paramètre défini dans votre fichier JSON est automatiquement accessible via `config_get_str()` ou `config_get_int()` — aucune modification de `config_manager.c` requise.
 
-```c
-// TODO: battery_monitor_init() + sensor_read() + influx_client_post_line()
-```
-
-Remplacer par le code de mesure. Pour l'exemple du Nœud Blink :
+Pour l'exemple du Nœud Blink :
 
 ```c
 // Lire la batterie
 battery_monitor_init();
 int batt_pct = battery_monitor_get_percent();
 
-// Récupérer les paramètres depuis la config distante (NVS)
+// Récupérer les paramètres depuis la config distante
 char device[64] = {0};
-nvs_mgr_get_str(NVS_NS_CFG, NVS_KEY_DEVICE_NAME, device, sizeof(device));
+config_get_str("device_name", device, sizeof(device));
 if (device[0] == '\0') snprintf(device, sizeof(device), "blink_node");
-uint32_t blink_ms = nvs_mgr_get_u32(NVS_NS_CFG, "blink_ms", 500);
+uint32_t blink_ms = (uint32_t)config_get_int("blink_ms", 500);
 
 // Construire la ligne InfluxDB et l'envoyer
 char line[128];
@@ -166,31 +162,16 @@ snprintf(line, sizeof(line),
     "blink,device=%s blink_ms=%u,battery_pct=%d",
     device, (unsigned)blink_ms, batt_pct);
 influx_client_post_line(line);
-```
 
-> `"blink_ms"` est une clé spécifique à ce projet. Pour qu'elle soit alimentée depuis le fichier JSON, ajouter cette ligne dans `src/config_manager/config_manager.c`, après les clés existantes :
-> ```c
-> if (json_get_int(buf, "blink_ms", &ival)) nvs_mgr_set_u32(NVS_NS_CFG, "blink_ms", (uint32_t)ival);
-> ```
-> C'est le même pattern pour n'importe quel paramètre projet.
-
-Pour un vrai capteur (ex. BME280 sur le port STEMMA QT) :
-
-```c
-battery_monitor_init();
-char device[64] = {0};
-nvs_mgr_get_str(NVS_NS_CFG, NVS_KEY_DEVICE_NAME, device, sizeof(device));
-if (device[0] == '\0') snprintf(device, sizeof(device), "mon_capteur");
-
-bme280_data_t data;
-bme280_read(&data);
-
-char line[256];
-snprintf(line, sizeof(line),
-    "environment,device=%s temp=%.2f,humidity=%.2f,pressure=%.1f,battery_pct=%d",
-    device, data.temperature, data.humidity, data.pressure,
-    battery_monitor_get_percent());
-influx_client_post_line(line);
+// Pour un vrai capteur (ex. BME280 sur STEMMA QT), remplacer le bloc ci-dessus par :
+// bme280_data_t data;
+// bme280_read(&data);
+// char line[256];
+// snprintf(line, sizeof(line),
+//     "environment,device=%s temp=%.2f,humidity=%.2f,pressure=%.1f,battery_pct=%d",
+//     device, data.temperature, data.humidity, data.pressure,
+//     battery_monitor_get_percent());
+// influx_client_post_line(line);
 ```
 
 ---

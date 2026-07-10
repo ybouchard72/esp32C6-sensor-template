@@ -11,5 +11,5 @@ float battery_monitor_get_voltage(void);
 // Returns 0–100 percent based on LiPo curve (3.0V = 0%, 4.2V = 100%).
 int battery_monitor_get_percent(void);
 
-// Returns true if percent is below NVS_KEY_BATT_LOW_THR (default 20%).
+// Returns true if percent is below "batt_low_threshold" from config JSON (default 20%).
 bool battery_monitor_is_low(void);

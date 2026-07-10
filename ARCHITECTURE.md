@@ -157,14 +157,8 @@ Le NVS (Non-Volatile Storage) est une partition flash séparée. Elle **survit a
 
 | Clé | Type | Description |
 |---|---|---|
-| `cfg_version` | str | Version config (détection changements) |
-| `sleep_s` | u32 | Intervalle deep sleep (secondes) |
-| `device_name` | str | Nom du device (tag InfluxDB) |
-| `influx_url` | str | URL instance InfluxDB3 |
-| `influx_token` | str | Token auth InfluxDB |
-| `influx_bucket` | str | Bucket InfluxDB |
-| `batt_low_thr` | u32 | Seuil batterie faible (%) |
-| `batt_low_mul` | u32 | Multiplicateur intervalle si batterie faible |
+| `cfg_version` | u32 | Version config (détection changements) |
+| `cfg_json` | str | JSON brut de la config distante — lu via `config_get_str()` / `config_get_int()` |
 | `rst_count` | u32 | Compteur resets consécutifs (factory reset) |
 | `pending_rst` | u32 | Flag : factory reset en attente de confirmation |
 
