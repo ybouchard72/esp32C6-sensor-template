@@ -10,6 +10,7 @@ idf_component_register(
         "ota_manager/ota_manager.c"
         "influx_client/influx_client.c"
         "battery_monitor/battery_monitor.c"
+        "sleep_manager/sleep_manager.c"
     INCLUDE_DIRS "."
     REQUIRES
         driver

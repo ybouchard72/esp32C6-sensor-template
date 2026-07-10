@@ -239,7 +239,7 @@ Appareils détectent la nouvelle version au prochain réveil
 | `config_manager` | ✅ Implémenté | Fetch config JSON distant + cache NVS |
 | `influx_client` | ✅ Implémenté | POST line protocol vers InfluxDB3 |
 | `battery_monitor` | ✅ Implémenté | Lecture tension ADC, calcul pourcentage (courbe LiPo) |
-| `sleep_manager` | 🔲 À faire | Calcul intervalle + entrée deep sleep |
+| `sleep_manager` | ✅ Implémenté | Deep sleep timer wakeup, intervalle NVS + multiplicateur batterie faible |
 | `sensor_interface` | 🔲 À faire | Interface abstraite à implémenter par projet |
 
 ---
@@ -290,7 +290,7 @@ esp32-sensor-template/
     ├── config_manager/         ← ✅ HTTPS GET + cache NVS
     ├── influx_client/          ← ✅ POST line protocol
     ├── battery_monitor/        ← ✅ ADC oneshot + courbe LiPo
-    ├── sleep_manager/          ← 🔲 à implémenter
+    ├── sleep_manager/          ← ✅ deep sleep timer + battery penalty
     └── sensor_interface/       ← 🔲 interface abstraite, par projet
 ```
 

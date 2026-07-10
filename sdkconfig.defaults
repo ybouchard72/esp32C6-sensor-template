@@ -8,11 +8,6 @@ CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_PARTITION_TABLE_OFFSET=0x8000
 
-# Bluetooth - NimBLE (plus léger que Bluedroid, suffisant pour BLE provisioning)
-CONFIG_BT_ENABLED=y
-CONFIG_BT_NIMBLE_ENABLED=y
-CONFIG_BT_BLUEDROID_ENABLED=n
-
 # WiFi
 CONFIG_ESP_WIFI_ENABLED=y
 
@@ -22,15 +17,18 @@ CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=n
 # Power management
 CONFIG_PM_ENABLE=y
 
+# Console sur USB-JTAG (port natif de l'ESP32-C6 Feather, /dev/cu.usbmodem*)
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
 # Log level: INFO en production, DEBUG pour développement
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 
 # Deep sleep - conserver RTC memory
 CONFIG_ESP_SLEEP_RTC_USE_RC_OSC_AS_DEFAULT=n
 
-# Flash size (Adafruit ESP32-C6 Feather = 8MB)
-CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
-CONFIG_ESPTOOLPY_FLASHSIZE="8MB"
+# Flash size (Adafruit ESP32-C6 Feather #5933 = ESP32-C6FH4 = 4MB intégrée)
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
 
 # Firmware version - injecté automatiquement par GitHub Actions lors d'un tag
 # Lire par esp_app_get_description()->version dans ota_manager

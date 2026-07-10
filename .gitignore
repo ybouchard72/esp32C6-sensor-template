@@ -5,3 +5,7 @@ sdkconfig.*
 !sdkconfig.defaults
 build/
 memory/
+WHEN_BOARD_ARRIVES.md
+managed_components/
+.DS_Store
+**/.DS_Store

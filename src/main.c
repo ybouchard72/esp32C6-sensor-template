@@ -10,6 +10,7 @@
 #include "nvs_manager/nvs_manager.h"
 #include "config_manager/config_manager.h"
 #include "ota_manager/ota_manager.h"
+#include "sleep_manager/sleep_manager.h"
 
 #define TAG              "main"
 #define RED_LED_GPIO     15
@@ -135,8 +136,7 @@ void app_main(void)
     // Boot stable → remet le compteur à zéro
     nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_RST_CNT, 0);
 
-    // TODO: lectures capteurs, upload, deep sleep
-    while (1) {
-        vTaskDelay(pdMS_TO_TICKS(5000));
-    }
+    // TODO: battery_monitor_init() + sensor_read() + influx_client_post_line()
+
+    sleep_manager_enter();  // ne retourne jamais
 }
