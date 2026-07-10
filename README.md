@@ -163,6 +163,12 @@ Protéger l'endpoint avec un Bearer token — le même token fourni lors du prov
 
 ### Premier flash (USB, une seule fois)
 
+Le flash USB est requis une seule fois pour initialiser le board. Vous flashez soit :
+- **ce template tel quel** — pour tester le cycle complet (provisioning, OTA, deep sleep) avant d'ajouter votre code capteur
+- **votre projet dérivé** — si vous avez déjà ajouté le code capteur à l'étape 2
+
+Toutes les mises à jour suivantes se font par OTA via GitHub — plus besoin du câble USB.
+
 ```bash
 # Compiler et flasher tout : bootloader, table de partitions, firmware
 pio run -e feather_esp32c6 --target upload
