@@ -158,7 +158,7 @@ Le NVS (Non-Volatile Storage) est une partition flash séparée. Elle **survit a
 | Clé | Type | Description |
 |---|---|---|
 | `cfg_version` | u32 | Version config (détection changements) |
-| `cfg_json` | str | JSON brut de la config distante — lu via `config_get_str()` / `config_get_int()` |
+| `cfg_json` | str | JSON brut de la config distante — parsé en `app_config_t` via `config_get()` ; champs projet-spécifiques accessibles via `config_get_str()` / `config_get_int()` |
 | `rst_count` | u32 | Compteur resets consécutifs (factory reset) |
 | `pending_rst` | u32 | Flag : factory reset en attente de confirmation |
 
@@ -177,7 +177,7 @@ Authorization: Bearer {cfg_token}
 
 ```json
 {
-  "version": "1",
+  "cfg_version": 1,
   "influx_url": "http://influxdb:8086",
   "influx_token": "...",
   "influx_bucket": "sensors",
@@ -189,6 +189,31 @@ Authorization: Bearer {cfg_token}
 ```
 
 Les paramètres spécifiques au projet s'ajoutent dans ce même fichier.
+
+### API d'accès dans le code
+
+**Champs du template** — accessibles via la struct typée `app_config_t`, parsée une seule fois au premier accès. Une faute de frappe est une erreur de compilation.
+
+```c
+const app_config_t *cfg = config_get();
+// cfg->sleep_interval    (uint32_t, secondes)
+// cfg->device_name       (char[])
+// cfg->influx_url        (char[])
+// cfg->influx_token      (char[])
+// cfg->influx_bucket     (char[])
+// cfg->batt_low_threshold  (int32_t, %)
+// cfg->batt_low_multiplier (int32_t)
+```
+
+**Champs projet-spécifiques** — accessibles via l'API JSON libre, sans aucune modification de `config_manager.c` :
+
+```c
+int32_t val = config_get_int("mon_parametre", valeur_par_defaut);
+char    buf[64];
+config_get_str("mon_autre_param", buf, sizeof(buf));
+```
+
+Les clés du template (`sleep_interval`, `device_name`, etc.) ne doivent pas être renommées dans le JSON — le firmware les cherche par nom exact. La liste complète est dans `src/config_manager/config_manager.h`.
 
 ---
 
@@ -230,7 +255,7 @@ Appareils détectent la nouvelle version au prochain réveil
 | `wifi_manager` | ✅ Implémenté | Connexion WiFi STA, déclenchement provisioning |
 | `softap_provisioning` | ✅ Implémenté | AP WiFi + scan réseaux + formulaire HTTP 192.168.4.1 |
 | `ota_manager` | ✅ Implémenté | Vérification et téléchargement firmware GitHub Releases |
-| `config_manager` | ✅ Implémenté | Fetch config JSON distant + cache NVS |
+| `config_manager` | ✅ Implémenté | Fetch config JSON distant + cache NVS ; `config_get()` → struct typée `app_config_t` pour les champs du template ; `config_get_str()` / `config_get_int()` pour les champs projet-spécifiques |
 | `influx_client` | ✅ Implémenté | POST line protocol vers InfluxDB3 |
 | `battery_monitor` | ✅ Implémenté | Lecture tension ADC, calcul pourcentage (courbe LiPo) |
 | `sleep_manager` | ✅ Implémenté | Deep sleep timer wakeup, intervalle NVS + multiplicateur batterie faible |
@@ -294,6 +319,7 @@ esp32-sensor-template/
 
 Chaque projet dérivé de ce template :
 1. Implémente `sensor_interface` avec ses capteurs spécifiques
-2. Ajoute ses paramètres dans le fichier config JSON distant
-3. Configure son `platformio.ini` (board, partitions)
-4. Bénéficie du reste (OTA, provisioning, deep sleep, InfluxDB) sans modification
+2. Ajoute ses paramètres projet dans le fichier config JSON distant
+3. Lit les champs du template via `config_get()` (struct typée) et ses propres champs via `config_get_int()` / `config_get_str()` — sans modifier `config_manager.c`
+4. Configure son `platformio.ini` (board, partitions)
+5. Bénéficie du reste (OTA, provisioning, deep sleep, InfluxDB) sans modification

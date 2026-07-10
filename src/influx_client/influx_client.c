@@ -10,15 +10,9 @@
 
 esp_err_t influx_client_post_line(const char *line)
 {
-    char base_url[256] = {0};
-    char token[128]    = {0};
-    char bucket[64]    = {0};
+    const app_config_t *cfg = config_get();
 
-    config_get_str("influx_url",    base_url, sizeof(base_url));
-    config_get_str("influx_token",  token,    sizeof(token));
-    config_get_str("influx_bucket", bucket,   sizeof(bucket));
-
-    if (base_url[0] == '\0' || bucket[0] == '\0') {
+    if (cfg->influx_url[0] == '\0' || cfg->influx_bucket[0] == '\0') {
         ESP_LOGW(TAG, "InfluxDB non configuré");
         return ESP_ERR_INVALID_STATE;
     }
@@ -26,19 +20,19 @@ esp_err_t influx_client_post_line(const char *line)
     // InfluxDB 3 Core: POST /api/v3/write_lp?database=<bucket>
     char url[384];
     snprintf(url, sizeof(url), "%s/api/v3/write_lp?database=%s&precision=second",
-             base_url, bucket);
+             cfg->influx_url, cfg->influx_bucket);
 
     char auth[160];
-    snprintf(auth, sizeof(auth), "Bearer %s", token);
+    snprintf(auth, sizeof(auth), "Bearer %s", cfg->influx_token);
 
-    esp_http_client_config_t cfg = {
+    esp_http_client_config_t http_cfg = {
         .url               = url,
         .method            = HTTP_METHOD_POST,
         .timeout_ms        = 10000,
         .crt_bundle_attach = esp_crt_bundle_attach,
     };
 
-    esp_http_client_handle_t client = esp_http_client_init(&cfg);
+    esp_http_client_handle_t client = esp_http_client_init(&http_cfg);
     esp_http_client_set_header(client, "Authorization", auth);
     esp_http_client_set_header(client, "Content-Type",  "text/plain; charset=utf-8");
     esp_http_client_set_post_field(client, line, strlen(line));

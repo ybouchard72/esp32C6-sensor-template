@@ -141,7 +141,12 @@ pio run -e feather_esp32c6 --target menuconfig
 
 ## Étape 3 — Ajouter le code capteur
 
-Ouvrir `src/main.c`, trouver le bloc TODO vers le bas et le remplacer. Tout paramètre défini dans votre fichier JSON est automatiquement accessible via `config_get_str()` ou `config_get_int()` — aucune modification de `config_manager.c` requise.
+Ouvrir `src/main.c`, trouver le bloc TODO vers le bas et le remplacer.
+
+**Deux APIs de configuration sont disponibles :**
+
+- `config_get()` — retourne un pointeur `const app_config_t *` vers les champs reconnus par le template (`device_name`, `influx_url`, `sleep_interval`, etc.). Accès direct et typé : une faute de frappe est une erreur de compilation.
+- `config_get_int()` / `config_get_str()` — pour vos champs **projet-spécifiques** uniquement (ex. `blink_ms`). Aucune modification de `config_manager.c` requise.
 
 Pour l'exemple du Nœud Blink :
 
@@ -150,17 +155,18 @@ Pour l'exemple du Nœud Blink :
 battery_monitor_init();
 int batt_pct = battery_monitor_get_percent();
 
-// Récupérer les paramètres depuis la config distante
-char device[64] = {0};
-config_get_str("device_name", device, sizeof(device));
-if (device[0] == '\0') snprintf(device, sizeof(device), "blink_node");
+// Accéder aux champs du template via la struct typée
+const app_config_t *cfg = config_get();
+
+// Accéder aux champs projet-spécifiques via l'API JSON libre
 uint32_t blink_ms = (uint32_t)config_get_int("blink_ms", 500);
 
 // Construire la ligne InfluxDB et l'envoyer
 char line[128];
 snprintf(line, sizeof(line),
     "blink,device=%s blink_ms=%u,battery_pct=%d",
-    device, (unsigned)blink_ms, batt_pct);
+    cfg->device_name[0] ? cfg->device_name : "blink_node",
+    (unsigned)blink_ms, batt_pct);
 influx_client_post_line(line);
 
 // Pour un vrai capteur (ex. BME280 sur STEMMA QT), remplacer le bloc ci-dessus par :
@@ -169,7 +175,8 @@ influx_client_post_line(line);
 // char line[256];
 // snprintf(line, sizeof(line),
 //     "environment,device=%s temp=%.2f,humidity=%.2f,pressure=%.1f,battery_pct=%d",
-//     device, data.temperature, data.humidity, data.pressure,
+//     cfg->device_name[0] ? cfg->device_name : "sensor",
+//     data.temperature, data.humidity, data.pressure,
 //     battery_monitor_get_percent());
 // influx_client_post_line(line);
 ```
@@ -219,6 +226,8 @@ Héberger un fichier JSON par appareil, accessible via HTTPS :
 | `batt_low_threshold` | entier | Pourcentage batterie en dessous duquel la pénalité s'active |
 | `batt_low_multiplier` | entier | L'intervalle de sommeil est multiplié par cette valeur si batterie faible (3 = 3× plus long) |
 | `blink_ms` | entier | **Démo Blink uniquement** — fréquence de clignotement LED. Remplacer par vos propres paramètres pour un vrai capteur |
+
+> **Champs du template vs champs projet :** Les champs `cfg_version`, `sleep_interval`, `device_name`, `influx_url`, `influx_token`, `influx_bucket`, `batt_low_threshold` et `batt_low_multiplier` sont des champs reconnus par le template — **ne pas les renommer**. Le firmware les cherche par ce nom exact et y accède via `config_get()`. Tous les autres champs que vous ajoutez (comme `blink_ms`) sont vos champs projet-spécifiques, accessibles via `config_get_int()` / `config_get_str()`.
 
 **Protection par token**
 

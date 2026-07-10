@@ -99,6 +99,6 @@ int battery_monitor_get_percent(void)
 
 bool battery_monitor_is_low(void)
 {
-    int32_t thr = config_get_int("batt_low_threshold", 20);
+    int32_t thr = config_get()->batt_low_threshold;
     return battery_monitor_get_percent() < (int)thr;
 }

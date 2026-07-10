@@ -8,10 +8,11 @@
 
 void sleep_manager_enter(void)
 {
-    uint32_t interval_s = (uint32_t)config_get_int("sleep_interval", 300);
+    const app_config_t *cfg = config_get();
+    uint32_t interval_s = cfg->sleep_interval;
 
     if (battery_monitor_is_low()) {
-        uint32_t mul = (uint32_t)config_get_int("batt_low_multiplier", 3);
+        uint32_t mul = (uint32_t)cfg->batt_low_multiplier;
         interval_s  *= mul;
         ESP_LOGW(TAG, "Batterie faible — intervalle x%u = %us", (unsigned)mul, (unsigned)interval_s);
     } else {

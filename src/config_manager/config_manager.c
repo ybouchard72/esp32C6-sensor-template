@@ -12,8 +12,34 @@
 
 typedef struct { char *buf; int len; int cap; } http_ctx_t;
 
-static char s_json[JSON_CAP];
-static bool s_loaded = false;
+static char       s_json[JSON_CAP];
+static bool       s_loaded    = false;
+static app_config_t s_cfg     = {0};
+static bool       s_cfg_ready = false;
+
+static void parse_into_struct(const char *json)
+{
+    // Reset to defaults
+    s_cfg.sleep_interval      = 300;
+    s_cfg.batt_low_threshold  = 20;
+    s_cfg.batt_low_multiplier = 3;
+    s_cfg.device_name[0]      = '\0';
+    s_cfg.influx_url[0]       = '\0';
+    s_cfg.influx_token[0]     = '\0';
+    s_cfg.influx_bucket[0]    = '\0';
+
+    int32_t v;
+    if (json_get_int(json, "sleep_interval",      &v)) s_cfg.sleep_interval      = (uint32_t)v;
+    if (json_get_int(json, "batt_low_threshold",  &v)) s_cfg.batt_low_threshold  = v;
+    if (json_get_int(json, "batt_low_multiplier", &v)) s_cfg.batt_low_multiplier = v;
+
+    json_get_str(json, "device_name",   s_cfg.device_name,   sizeof(s_cfg.device_name));
+    json_get_str(json, "influx_url",    s_cfg.influx_url,    sizeof(s_cfg.influx_url));
+    json_get_str(json, "influx_token",  s_cfg.influx_token,  sizeof(s_cfg.influx_token));
+    json_get_str(json, "influx_bucket", s_cfg.influx_bucket, sizeof(s_cfg.influx_bucket));
+
+    s_cfg_ready = true;
+}
 
 static esp_err_t on_data(esp_http_client_event_t *evt)
 {
@@ -36,6 +62,14 @@ static const char *load_json(void)
         s_loaded = true;
     }
     return s_json;
+}
+
+const app_config_t *config_get(void)
+{
+    if (!s_cfg_ready) {
+        parse_into_struct(load_json());
+    }
+    return &s_cfg;
 }
 
 bool config_get_str(const char *key, char *out, size_t sz)
@@ -107,6 +141,7 @@ config_mgr_result_t config_manager_fetch(void)
     strncpy(s_json, buf, JSON_CAP - 1);
     s_json[JSON_CAP - 1] = '\0';
     s_loaded = true;
+    parse_into_struct(s_json);
 
     free(buf);
     ESP_LOGI(TAG, "Config mise à jour (v%d)", (int)new_ver);
