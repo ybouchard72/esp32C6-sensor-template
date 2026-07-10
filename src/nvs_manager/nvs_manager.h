@@ -19,6 +19,7 @@
 #define NVS_KEY_GITHUB_URL     "github_url"     // URL API GitHub Releases
 #define NVS_KEY_CONFIG_URL     "config_url"     // URL fichier config JSON
 #define NVS_KEY_CONFIG_TOKEN   "cfg_token"      // Bearer token pour config URL
+#define NVS_KEY_FORCE_OTA      "force_ota"      // Posé après provisioning — force OTA au prochain boot
 
 // -------------------------------------------------------
 // Clés - Config distante (NVS_NS_CFG)

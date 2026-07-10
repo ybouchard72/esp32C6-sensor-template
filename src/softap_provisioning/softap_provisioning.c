@@ -299,6 +299,8 @@ static esp_err_t provision_post_handler(httpd_req_t *req)
     parse_field(body, "cfg_token",  val, sizeof(val));
     nvs_mgr_set_str(NVS_NS_PROV, NVS_KEY_CONFIG_TOKEN, val);
 
+    nvs_mgr_set_u32(NVS_NS_PROV, NVS_KEY_FORCE_OTA, 1);
+
     free(body);
 
     httpd_resp_set_type(req, "text/html; charset=utf-8");

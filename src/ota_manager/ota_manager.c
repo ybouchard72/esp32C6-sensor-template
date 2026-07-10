@@ -41,7 +41,7 @@ static bool version_newer(const char *github_tag, const char *running)
 
 // Queries GitHub releases/latest; writes firmware.bin URL into fw_url.
 // Sets fw_url[0]='\0' if already up-to-date. Returns ESP_OK on success.
-static esp_err_t resolve_firmware_url(const char *api_url, char *fw_url, size_t fw_url_sz)
+static esp_err_t resolve_firmware_url(const char *api_url, char *fw_url, size_t fw_url_sz, bool force)
 {
     char *buf = calloc(1, GITHUB_BUF_CAP);
     if (!buf) return ESP_ERR_NO_MEM;
@@ -79,14 +79,16 @@ static esp_err_t resolve_firmware_url(const char *api_url, char *fw_url, size_t 
     }
 
     const char *running = esp_app_get_description()->version;
-    if (!version_newer(tag, running)) {
+    if (!force && !version_newer(tag, running)) {
         ESP_LOGI(TAG, "Firmware à jour (%s)", running);
         fw_url[0] = '\0';
         free(buf);
         return ESP_OK;
     }
 
-    ESP_LOGI(TAG, "Nouvelle version: %s (actuelle: %s)", tag, running);
+    ESP_LOGI(TAG, "%s %s (actuelle: %s)",
+             force ? "Provisioning — OTA forcé:" : "Nouvelle version:",
+             tag, running);
 
     if (!json_asset_url(buf, "firmware.bin", fw_url, fw_url_sz)) {
         ESP_LOGE(TAG, "firmware.bin introuvable dans les assets");
@@ -113,12 +115,21 @@ ota_mgr_result_t ota_manager_check(void)
         return OTA_MGR_NO_URL;
     }
 
+    bool force = nvs_mgr_get_u32(NVS_NS_PROV, NVS_KEY_FORCE_OTA, 0) != 0;
+    if (force) {
+        ESP_LOGI(TAG, "Force OTA actif (premier boot après provisioning)");
+    }
+
     char fw_url[512] = {0};
-    if (resolve_firmware_url(api_url, fw_url, sizeof(fw_url)) != ESP_OK) {
-        return OTA_MGR_FAILED;
+    if (resolve_firmware_url(api_url, fw_url, sizeof(fw_url), force) != ESP_OK) {
+        return OTA_MGR_FAILED;  // flag conservé — retry au prochain boot
     }
     if (fw_url[0] == '\0') {
         return OTA_MGR_UP_TO_DATE;
+    }
+
+    if (force) {
+        nvs_mgr_set_u32(NVS_NS_PROV, NVS_KEY_FORCE_OTA, 0);
     }
 
     ESP_LOGI(TAG, "Téléchargement: %.80s...", fw_url);
