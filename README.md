@@ -206,8 +206,8 @@ Héberger un fichier JSON par appareil, accessible via HTTPS :
   "cfg_version": 1,
   "sleep_interval": 60,
   "device_name": "blink_node",
-  "influx_url": "https://influx.votre-serveur.local",
-  "influx_token": "votre-token-influxdb",
+  "influx_url": "http://votre-serveur.ddns.net:8181",
+  "influx_token": "votre-token-capteurs",
   "influx_bucket": "sensors",
   "batt_low_threshold": 20,
   "batt_low_multiplier": 3,
@@ -215,14 +215,18 @@ Héberger un fichier JSON par appareil, accessible via HTTPS :
 }
 ```
 
+> **Deux tokens InfluxDB 3 — stratégie recommandée :**
+> - **Token admin** (`_admin`) — réservé aux opérations de gestion sur le serveur : créer/supprimer des tokens, gérer les bases de données. Ne jamais le mettre dans un fichier de config de capteur.
+> - **Token capteurs** (`_admin2` ou équivalent) — partagé par tous les boards de projet. C'est ce token qui va dans `influx_token`. En cas de compromission, on crée un nouveau token capteurs, on met à jour les fichiers de config, et on supprime l'ancien — sans toucher au token admin. Voir le Manuel InfluxDB 3 pour la procédure de rotation complète.
+
 | Champ | Type | Effet |
 |---|---|---|
 | `cfg_version` | entier | Incrémenter pour pousser une nouvelle config — le device met à jour ses paramètres uniquement si cette valeur a changé |
 | `sleep_interval` | entier | Secondes entre les mesures (60 = 1 min) |
 | `device_name` | texte | Nom du device — utilisé comme tag dans InfluxDB |
-| `influx_url` | texte | URL de votre instance InfluxDB3 |
-| `influx_token` | texte | Token d'authentification InfluxDB |
-| `influx_bucket` | texte | Bucket de destination InfluxDB |
+| `influx_url` | texte | URL de base de votre instance InfluxDB 3 Core — format `http://votre-serveur.ddns.net:8181` (port 8181, sans chemin — le firmware ajoute `/api/v3/write_lp` lui-même) |
+| `influx_token` | texte | Token **capteurs** dédié (pas le token admin) — partagé par tous les boards du projet |
+| `influx_bucket` | texte | Nom de la base de données InfluxDB 3 (ex. `sensors`) |
 | `batt_low_threshold` | entier | Pourcentage batterie en dessous duquel la pénalité s'active |
 | `batt_low_multiplier` | entier | L'intervalle de sommeil est multiplié par cette valeur si batterie faible (3 = 3× plus long) |
 | `blink_ms` | entier | **Démo Blink uniquement** — fréquence de clignotement LED. Remplacer par vos propres paramètres pour un vrai capteur |

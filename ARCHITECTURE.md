@@ -178,8 +178,8 @@ Authorization: Bearer {cfg_token}
 ```json
 {
   "cfg_version": 1,
-  "influx_url": "http://influxdb:8086",
-  "influx_token": "...",
+  "influx_url": "http://votre-serveur.ddns.net:8181",
+  "influx_token": "token-capteurs-ici",
   "influx_bucket": "sensors",
   "sleep_interval": 300,
   "device_name": "station_meteo_toit",
@@ -187,6 +187,10 @@ Authorization: Bearer {cfg_token}
   "batt_low_multiplier": 3
 }
 ```
+
+> **`influx_url`** — URL de base InfluxDB 3 Core, port 8181, sans chemin. Le `influx_client` construit la route complète : `{influx_url}/api/v3/write_lp?database={influx_bucket}&precision=second`.
+>
+> **`influx_token`** — Token **capteurs** dédié (pas le token admin). Tous les boards de projet partagent ce token. En cas de rotation, créer un nouveau token capteurs, mettre à jour les fichiers de config, supprimer l'ancien. Le token admin sert uniquement aux opérations de gestion sur le serveur InfluxDB.
 
 Les paramètres spécifiques au projet s'ajoutent dans ce même fichier.
 
