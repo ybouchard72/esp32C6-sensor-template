@@ -16,7 +16,6 @@
 static led_strip_handle_t   s_strip    = NULL;
 static volatile led_state_t s_state    = LED_OFF;
 static volatile bool        s_silent   = false;
-static volatile uint32_t    s_blink_ms = 500;
 static TaskHandle_t         s_task     = NULL;
 static const char          *TAG        = "led";
 
@@ -83,12 +82,6 @@ static void blink_task(void *arg)
                 set_color(0, BRIGHTNESS, 0);                   // Vert fixe
                 period = portMAX_DELAY;
                 break;
-            case LED_BLINK_DEMO:
-                set_color(0, on ? BRIGHTNESS : 0, 0);          // Vert, période variable
-                on = !on;
-                period = pdMS_TO_TICKS(s_blink_ms);
-                break;
-
             case LED_OFF:
             default:
                 set_color(0, 0, 0);
@@ -135,11 +128,6 @@ void led_indicator_silence(bool silent)
     s_silent = silent;
 }
 
-void led_indicator_set_blink_ms(uint32_t ms)
-{
-    s_blink_ms = (ms < 50) ? 50 : ms;
-}
-
 void led_indicator_set(led_state_t state)
 {
     // En mode silencieux, ignorer les états de progression
@@ -147,7 +135,6 @@ void led_indicator_set(led_state_t state)
         switch (state) {
             case LED_WIFI_CONNECTING:
             case LED_WIFI_OK:
-            case LED_BLINK_DEMO:
                 return;
             default:
                 break;

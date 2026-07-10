@@ -21,11 +21,6 @@
 #define NVS_KEY_CONFIG_TOKEN   "cfg_token"      // Bearer token pour config URL
 
 // -------------------------------------------------------
-// Clés - Démonstration (NVS_NS_CFG)
-// -------------------------------------------------------
-#define NVS_KEY_BLINK_MS       "blink_ms"       // Fréquence clignotement LED (ms)
-
-// -------------------------------------------------------
 // Clés - Config distante (NVS_NS_CFG)
 // -------------------------------------------------------
 #define NVS_KEY_CFG_VERSION    "cfg_version"    // Version config (détection changement)

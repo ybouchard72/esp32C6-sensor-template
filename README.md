@@ -15,6 +15,18 @@ Consultez [ARCHITECTURE.md](ARCHITECTURE.md) pour les détails des composants, l
 
 ---
 
+## Par où commencer ?
+
+Selon l'état de votre board :
+
+| Situation | Point d'entrée |
+|---|---|
+| Board neuf, jamais flashé | Étapes 1 → 5 dans l'ordre, puis [Provisioning](#provisioning-par-téléphone) |
+| Board déjà flashé avec ce template, NVS vide | Directement → [Provisioning](#provisioning-par-téléphone) |
+| Board déjà flashé et provisionné | Directement → [Publier une mise à jour](#publier-une-mise-à-jour-ota) |
+
+---
+
 ## Exemple concret — Nœud Blink
 
 Pour rendre cela concret, le tutoriel ci-dessous construit un **Nœud Blink** : un appareil qui fait clignoter sa LED à une fréquence configurable, rapporte cette fréquence et le niveau de batterie vers InfluxDB, et met à jour son propre firmware automatiquement. C'est trivial comme capteur, mais il exerce toutes les fonctionnalités du template.
@@ -23,48 +35,111 @@ Pour rendre cela concret, le tutoriel ci-dessous construit un **Nœud Blink** : 
 
 ## Prérequis
 
-- [PlatformIO](https://platformio.org/install/cli) avec la plateforme ESP-IDF 6.x
+- [VS Code](https://code.visualstudio.com) avec l'extension **PlatformIO IDE** (chercher "PlatformIO IDE" dans le panneau Extensions de VS Code)
 - Une carte ESP32-C6 (référence : Adafruit ESP32-C6 Feather STEMMA QT)
 - Un compte GitHub (pour les releases OTA)
 - Un serveur accessible en HTTPS pour les fichiers de config (un serveur maison avec DDNS fonctionne très bien)
 - Une instance InfluxDB 3 Core
 
+### Installation du GitHub CLI (`gh`)
+
+Le GitHub CLI permet de créer et cloner votre projet en une seule commande.
+
+**macOS**
+```bash
+brew install gh
+```
+
+**Linux (Debian / Ubuntu)**
+```bash
+sudo apt update
+sudo apt install gh
+```
+
+**Linux (Fedora / RHEL)**
+```bash
+sudo dnf install gh
+```
+
+**Windows**
+```bash
+winget install GitHub.cli
+```
+
+**Authentification (une seule fois, toutes plateformes)**
+```bash
+gh auth login
+```
+
+Suivre les instructions à l'écran — choisir **GitHub.com**, **HTTPS**, et s'authentifier via le navigateur.
+
 ---
 
-## Étape 1 — Forker et configurer
+## Étape 1 — Créer votre projet depuis le template
 
 ```bash
-# Forker ce dépôt sur GitHub, puis cloner votre fork
-git clone https://github.com/VOTRE_UTILISATEUR/VOTRE_PROJET.git
+gh repo create VOTRE_PROJET \
+  --template ybouchard72/esp32C6-sensor-template \
+  --public \
+  --clone
+
 cd VOTRE_PROJET
 ```
 
-Modifier `platformio.ini` pour définir votre carte et le nom d'environnement :
+Cette commande crée le repo sur GitHub depuis le template et le clone localement en une seule opération.
 
-```ini
-[env:feather_esp32c6]
-platform   = espressif32
-board      = esp32-c6-devkitc-1   ; PlatformIO n'a pas encore d'ID Adafruit C6 — même chip
-framework  = espidf
+---
 
-monitor_speed   = 115200
-upload_speed    = 460800
-board_build.partitions = partitions.csv
-board_build.flash_size = 4MB
-board_upload.flash_size = 4MB
-```
+## Étape 2 — Configurer le projet
 
-Définir la version initiale du firmware dans `sdkconfig.defaults` :
+> **Ce template supporte exclusivement l'ESP32-C6.** Le board de référence est l'Adafruit ESP32-C6 Feather STEMMA QT. D'autres familles (C3, S3, ESP32 original) sont en principe possibles mais nécessitent des adaptations non documentées ici — responsabilité de l'utilisateur.
+
+### Version initiale du firmware
+
+Définir la version initiale dans `sdkconfig.defaults` :
 
 ```
 CONFIG_APP_PROJECT_VER="0.0.1"
 ```
 
-Cette valeur doit correspondre à votre premier tag git (`v0.0.1`). Le système OTA compare cette chaîne avec les tags de release GitHub pour décider s'il doit mettre à jour.
+Cette valeur est utilisée lors du premier flash USB. Pour toutes les mises à jour suivantes, GitHub Actions la remplace automatiquement depuis le tag git — vous n'avez pas besoin de la modifier manuellement.
+
+### Si vous utilisez un autre board ESP32-C6
+
+`platformio.ini` et `sdkconfig.defaults` sont préconfigurés pour l'Adafruit ESP32-C6 Feather (4MB flash). Pour un autre board ESP32-C6, les adaptations suivantes sont à votre charge :
+
+**`platformio.ini`**
+
+| Paramètre | Valeur actuelle | Quand changer |
+|---|---|---|
+| `board` | `esp32-c6-devkitc-1` | Identifiant PlatformIO de votre board (`pio boards \| grep esp32c6`) |
+| `board_build.flash_size` | `4MB` | Si flash différente |
+| `board_upload.flash_size` | `4MB` | Si flash différente |
+
+**`sdkconfig.defaults`** — modifier via menuconfig uniquement, ne pas éditer à la main :
+
+```bash
+pio run -e feather_esp32c6 --target menuconfig
+```
+
+| Option | Valeur actuelle | Quand changer |
+|---|---|---|
+| `CONFIG_ESPTOOLPY_FLASHSIZE` | `4MB` | Si flash différente |
+| `CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG` | `y` | Désactiver si board sans USB-JTAG natif (remplacer par UART) |
+| `CONFIG_SENSOR_BATT_ADC_CHANNEL` | `4` | Si GPIO ADC batterie différent |
+| `CONFIG_SENSOR_BATT_DIVIDER_RATIO` | `200` | Si ratio diviseur de tension différent (valeur × 100) |
+
+**Code source** — certaines valeurs sont hardcodées et nécessitent une modification directe :
+
+| Fichier | Constante | Valeur actuelle | Rôle |
+|---|---|---|---|
+| `src/led_indicator/led_indicator.c` | `NEOPIXEL_GPIO` | `9` | GPIO données NeoPixel |
+| `src/led_indicator/led_indicator.c` | `NEOPIXEL_POWER_GPIO` | `20` | GPIO alimentation NeoPixel |
+| `src/main.c` | `RED_LED_GPIO` | `15` | GPIO LED rouge (factory reset) |
 
 ---
 
-## Étape 2 — Ajouter le code capteur
+## Étape 3 — Ajouter le code capteur
 
 Ouvrir `src/main.c` et trouver le bloc TODO vers le bas :
 
@@ -79,13 +154,11 @@ Remplacer par le code de mesure. Pour l'exemple du Nœud Blink :
 battery_monitor_init();
 int batt_pct = battery_monitor_get_percent();
 
-// Lire le "capteur" — ici, la valeur blink_ms depuis le NVS
-uint32_t blink_ms = nvs_mgr_get_u32(NVS_NS_CFG, NVS_KEY_BLINK_MS, 500);
-
-// Récupérer le nom d'appareil depuis la config
+// Récupérer les paramètres depuis la config distante (NVS)
 char device[64] = {0};
 nvs_mgr_get_str(NVS_NS_CFG, NVS_KEY_DEVICE_NAME, device, sizeof(device));
 if (device[0] == '\0') snprintf(device, sizeof(device), "blink_node");
+uint32_t blink_ms = nvs_mgr_get_u32(NVS_NS_CFG, "blink_ms", 500);
 
 // Construire la ligne InfluxDB et l'envoyer
 char line[128];
@@ -95,10 +168,20 @@ snprintf(line, sizeof(line),
 influx_client_post_line(line);
 ```
 
+> `"blink_ms"` est une clé spécifique à ce projet. Pour qu'elle soit alimentée depuis le fichier JSON, ajouter cette ligne dans `src/config_manager/config_manager.c`, après les clés existantes :
+> ```c
+> if (json_get_int(buf, "blink_ms", &ival)) nvs_mgr_set_u32(NVS_NS_CFG, "blink_ms", (uint32_t)ival);
+> ```
+> C'est le même pattern pour n'importe quel paramètre projet.
+
 Pour un vrai capteur (ex. BME280 sur le port STEMMA QT) :
 
 ```c
 battery_monitor_init();
+char device[64] = {0};
+nvs_mgr_get_str(NVS_NS_CFG, NVS_KEY_DEVICE_NAME, device, sizeof(device));
+if (device[0] == '\0') snprintf(device, sizeof(device), "mon_capteur");
+
 bme280_data_t data;
 bme280_read(&data);
 
@@ -112,26 +195,21 @@ influx_client_post_line(line);
 
 ---
 
-## Étape 3 — Configurer GitHub Actions
+## Étape 4 — Définir et héberger la configuration distante
 
-Le fichier `.github/workflows/release.yml` est déjà inclus dans le template. Il compile le firmware à chaque tag de version et attache `firmware.bin` à une Release GitHub — c'est exactement ce que le système OTA surveille.
+À chaque réveil, le device télécharge un fichier JSON depuis votre serveur et met à jour ses paramètres si la version a changé. C'est le mécanisme qui vous permet de **modifier les préférences de votre projet sans reflasher le firmware** — vous changez le fichier JSON sur votre serveur, l'appareil l'applique au prochain réveil.
 
-Le point clé du workflow :
+**Avant de créer ce fichier, posez-vous la question : qu'est-ce que vous pourriez vouloir ajuster après déploiement, sans brancher de câble?**
 
-```yaml
-- name: Définir la version du firmware depuis le tag
-  run: |
-    VERSION="${GITHUB_REF_NAME#v}"
-    sed -i "s/CONFIG_APP_PROJECT_VER=.*/CONFIG_APP_PROJECT_VER=\"${VERSION}\"/" sdkconfig.defaults
-```
+Par exemple :
+- La fréquence de mesure (`sleep_interval`)
+- Les seuils et multiplicateurs batterie
+- Les coordonnées InfluxDB (URL, token, bucket)
+- Tout paramètre spécifique à votre capteur — pour le Nœud Blink, c'est `blink_ms` (la fréquence de clignotement). Pour un vrai projet, ce seraient des seuils d'alerte, des facteurs de calibration, etc.
 
-> Cette étape retire le `v` du tag (ex. `v0.0.2` → `0.0.2`) et l'écrit dans `sdkconfig.defaults` avant la compilation. Cela garantit que la version embarquée dans le firmware correspond au tag de release, ce qui permet à l'OTA de comparer correctement.
+Ces paramètres vont dans le fichier JSON. Tout ce qui n'a pas besoin de changer après déploiement reste dans le code.
 
----
-
-## Étape 4 — Préparer le serveur de configuration
-
-Héberger un fichier JSON par appareil, accessible via HTTPS. Le device le récupère à chaque réveil et ne met à jour son cache NVS que si `cfg_version` a changé.
+Héberger un fichier JSON par appareil, accessible via HTTPS :
 
 **Exemple d'URL :** `https://votre-serveur.ddns.net/configs/blink_node.json`
 
@@ -144,82 +222,101 @@ Héberger un fichier JSON par appareil, accessible via HTTPS. Le device le récu
   "influx_token": "votre-token-influxdb",
   "influx_bucket": "sensors",
   "batt_low_threshold": 20,
-  "batt_low_multiplier": 3
+  "batt_low_multiplier": 3,
+  "blink_ms": 500
 }
 ```
 
-| Champ | Effet |
-|---|---|
-| `cfg_version` | Incrémenter pour pousser une nouvelle config vers les appareils |
-| `sleep_interval` | Secondes entre les mesures (60 = 1 min) |
-| `batt_low_threshold` | Pourcentage batterie en dessous duquel la pénalité s'active |
-| `batt_low_multiplier` | L'intervalle de sommeil est multiplié par cette valeur si batterie faible (3 = 3× plus long) |
+| Champ | Type | Effet |
+|---|---|---|
+| `cfg_version` | entier | Incrémenter pour pousser une nouvelle config — le device met à jour ses paramètres uniquement si cette valeur a changé |
+| `sleep_interval` | entier | Secondes entre les mesures (60 = 1 min) |
+| `device_name` | texte | Nom du device — utilisé comme tag dans InfluxDB |
+| `influx_url` | texte | URL de votre instance InfluxDB3 |
+| `influx_token` | texte | Token d'authentification InfluxDB |
+| `influx_bucket` | texte | Bucket de destination InfluxDB |
+| `batt_low_threshold` | entier | Pourcentage batterie en dessous duquel la pénalité s'active |
+| `batt_low_multiplier` | entier | L'intervalle de sommeil est multiplié par cette valeur si batterie faible (3 = 3× plus long) |
+| `blink_ms` | entier | **Démo Blink uniquement** — fréquence de clignotement LED. Remplacer par vos propres paramètres pour un vrai capteur |
 
-Protéger l'endpoint avec un Bearer token — le même token fourni lors du provisioning.
+**Protection par token**
+
+Choisir une chaîne quelconque comme token (ex. `mon-token-secret-123`). Configurer votre serveur web pour exiger ce token dans le header HTTP `Authorization: Bearer <token>`. Cette même valeur sera saisie lors du provisioning.
+
+> Avoir à portée de main l'URL du fichier JSON et le token — ils seront saisis pendant le provisioning, après le premier flash.
 
 ---
 
-## Étape 5 — Flasher et provisionner
+## Étape 5 — Premier flash (USB, une seule fois)
 
-### Premier flash (USB, une seule fois)
+Le flash USB est requis une seule fois pour initialiser le board. Toutes les mises à jour suivantes se font par OTA via GitHub — plus besoin du câble USB.
 
-Le flash USB est requis une seule fois pour initialiser le board. Vous flashez soit :
-- **ce template tel quel** — pour tester le cycle complet (provisioning, OTA, deep sleep) avant d'ajouter votre code capteur
-- **votre projet dérivé** — si vous avez déjà ajouté le code capteur à l'étape 2
+1. Ouvrir le dossier `VOTRE_PROJET/` dans VS Code (**Fichier → Ouvrir le dossier**)
+2. Connecter le board via USB
+3. Dans la barre d'état PlatformIO en bas de VS Code, cliquer sur **→** (Upload) — compile et flashe en une seule étape
+4. Une fois le flash terminé, cliquer sur **🔌** (Monitor) pour ouvrir le moniteur série et suivre les logs
 
-Toutes les mises à jour suivantes se font par OTA via GitHub — plus besoin du câble USB.
+> Les commandes `pio` mentionnées dans ce document (ex. `menuconfig`) s'exécutent dans le terminal intégré de VS Code (**Terminal → New Terminal**), où `pio` est automatiquement disponible.
 
-```bash
-# Compiler et flasher tout : bootloader, table de partitions, firmware
-pio run -e feather_esp32c6 --target upload
+Si l'appareil ne répond pas pendant le flash, maintenir le bouton **BOOT** et réessayer.
 
-# Ouvrir le moniteur série pour suivre les logs
-pio device monitor -e feather_esp32c6
-```
+---
 
-Si l'appareil ne répond pas, maintenir le bouton **BOOT** pendant le démarrage du flash.
+## Provisioning par téléphone
 
-### Provisioning par téléphone
+Au premier démarrage (NVS vide), l'appareil crée automatiquement un point d'accès WiFi. C'est également le cas après une réinitialisation d'usine.
 
-Au premier démarrage (NVS vide), l'appareil crée un point d'accès WiFi :
+**Avant de commencer :** avoir à portée de main l'URL du fichier config et le token configurés à l'Étape 4.
 
 1. Sur votre téléphone, se connecter à **Setup-XXYYZZ** (3 derniers octets de l'adresse MAC, sans mot de passe)
 2. Ouvrir **http://192.168.4.1** dans le navigateur
 3. Remplir le formulaire :
    - **Réseau WiFi** — sélectionner dans la liste déroulante ou saisir manuellement
    - **Mot de passe WiFi**
-   - **URL GitHub Releases** — ex. `https://api.github.com/repos/VOTRE_UTILISATEUR/VOTRE_PROJET/releases/latest`
-   - **URL Config** — ex. `https://votre-serveur.ddns.net/configs/blink_node.json`
-   - **Token config** — le Bearer token protégeant votre endpoint de configuration
-   - **Blink ms** — fréquence de clignotement LED pour la démo (ex. `500`)
-4. Soumettre — l'appareil sauvegarde tout en NVS et redémarre en mode normal
+   - **URL GitHub Releases** — `https://api.github.com/repos/VOTRE_UTILISATEUR/VOTRE_PROJET/releases/latest`  
+     (remplacer `VOTRE_UTILISATEUR` par votre nom d'utilisateur GitHub et `VOTRE_PROJET` par le nom utilisé à l'Étape 1)
+   - **URL Config** — l'URL du fichier JSON hébergé à l'Étape 4
+   - **Token config** — le Bearer token défini à l'Étape 4
+4. Soumettre — l'appareil sauvegarde les credentials en NVS et démarre en mode normal
+
+**Ce qui se passe après Soumettre :** le point d'accès se ferme, l'appareil se connecte au WiFi, récupère la config distante, vérifie s'il y a une mise à jour OTA (aucune pour l'instant — aucune release GitHub n'existe encore à ce stade), exécute le cycle capteur, puis entre en deep sleep.
 
 ---
 
-## Mise à jour du firmware (OTA)
+## Publier une mise à jour (OTA)
 
-Pour pousser une nouvelle version vers tous les appareils déployés :
+> Le fichier `.github/workflows/release.yml` est déjà inclus dans le template — aucune configuration requise. Quand vous poussez un tag `vX.Y.Z`, GitHub compile automatiquement le firmware, injecte la version depuis le tag, et publie une Release avec `firmware.bin` en pièce jointe. Le device le détecte et se met à jour au prochain réveil.
 
+Votre board roule la version `0.0.1`. Voici exactement quoi faire pour lui envoyer une nouvelle version sans câble.
+
+**1. Modifier le code dans `src/`**
+
+**2. Commiter, tagger et pousser**
+
+Si vous n'avez pas ajouté de nouveaux fichiers :
 ```bash
-# Mettre à jour la version dans sdkconfig.defaults
-# CONFIG_APP_PROJECT_VER="0.0.2"
-
-git add sdkconfig.defaults src/   # + fichiers sources modifiés
-git commit -m "Ajout de la fonctionnalité X"
+git commit -am "Description de la modification"
 git tag v0.0.2
 git push origin main
 git push origin v0.0.2
 ```
 
-GitHub Actions compile `firmware.bin`, crée une release et attache le binaire. Au prochain réveil, chaque appareil :
+Si vous avez ajouté de nouveaux fichiers :
+```bash
+git add src/mon_nouveau_fichier.c
+git commit -am "Description de la modification"
+git tag v0.0.2
+git push origin main
+git push origin v0.0.2
+```
 
-1. Récupère `releases/latest` depuis l'API GitHub
-2. Compare le tag (`0.0.2`) avec sa version embarquée (`0.0.1`)
-3. Télécharge et flashe le nouveau binaire — le NeoPixel passe en magenta pendant le téléchargement
-4. Redémarre avec le nouveau firmware
-5. Confirme au bootloader que tout fonctionne (annule le rollback automatique)
+**3. Ce qui se passe ensuite — automatiquement**
 
-Si le nouveau firmware plante au démarrage, le bootloader revient automatiquement à la version précédente.
+- GitHub compile le firmware et publie la release `v0.0.2`
+- Au prochain réveil, le board détecte la nouvelle version
+- Le NeoPixel passe en magenta pendant le téléchargement
+- Le board redémarre avec le nouveau firmware
+- Si le nouveau firmware plante, le bootloader revient automatiquement à la version précédente
 
 ---
 

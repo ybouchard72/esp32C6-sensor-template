@@ -87,8 +87,8 @@ config_mgr_result_t config_manager_fetch(void)
     int32_t  ival;
     char     sval[256];
 
-    if (json_get_int(buf, "sleep_interval",    &ival)) nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_SLEEP_INTERVAL, (uint32_t)ival);
-    if (json_get_int(buf, "batt_low_threshold",&ival)) nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_BATT_LOW_THR,   (uint32_t)ival);
+    if (json_get_int(buf, "sleep_interval",     &ival)) nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_SLEEP_INTERVAL, (uint32_t)ival);
+    if (json_get_int(buf, "batt_low_threshold", &ival)) nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_BATT_LOW_THR,   (uint32_t)ival);
     if (json_get_int(buf, "batt_low_multiplier",&ival)) nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_BATT_LOW_MUL,  (uint32_t)ival);
 
     if (json_get_str(buf, "device_name",  sval, sizeof(sval))) nvs_mgr_set_str(NVS_NS_CFG, NVS_KEY_DEVICE_NAME,   sval);

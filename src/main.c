@@ -115,16 +115,6 @@ void app_main(void)
         // 3. Vérifier et télécharger le firmware (reboot si mise à jour)
         ota_manager_check();
 
-        // 4. Démonstration : clignotement LED à la fréquence provisionnée
-        //    (désactivé lors des réveils deep sleep normaux)
-        if (!normal_wakeup) {
-            uint32_t blink_ms = nvs_mgr_get_u32(NVS_NS_CFG, NVS_KEY_BLINK_MS, 500);
-            ESP_LOGI(TAG, "blink_ms depuis NVS: %"PRIu32, blink_ms);
-            led_indicator_set_blink_ms(blink_ms);
-            led_indicator_set(LED_BLINK_DEMO);
-            vTaskDelay(pdMS_TO_TICKS(blink_ms * 10));
-            led_indicator_set(LED_OFF);
-        }
     } else if (result == WIFI_MGR_TIMEOUT) {
         ESP_LOGW(TAG, "WiFi timeout");
         led_indicator_set(LED_WIFI_TIMEOUT);

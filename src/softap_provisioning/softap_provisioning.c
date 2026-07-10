@@ -93,10 +93,6 @@ static const char FORM_HTML[] =
     "<input name='config_url' type='text' value='%s'>"
     "<label>Token d&#39;acc&#232;s</label>"
     "<input name='cfg_token' type='password'>"
-    "<div class='sec'>D&#233;monstration</div>"
-    "<label>Fr&#233;quence clignotement LED (ms)</label>"
-    "<input name='blink_ms' type='number' min='100' max='3000' value='500'>"
-    "<p class='hint'>Apr&#232;s connexion, la LED verte clignotera &#224; cet intervalle (10 fois)</p>"
     "<button type='submit'>Enregistrer &#x2192;</button>"
     "</form></div></body></html>";
 
@@ -302,14 +298,6 @@ static esp_err_t provision_post_handler(httpd_req_t *req)
 
     parse_field(body, "cfg_token",  val, sizeof(val));
     nvs_mgr_set_str(NVS_NS_PROV, NVS_KEY_CONFIG_TOKEN, val);
-
-    // Démonstration : fréquence clignotement LED
-    parse_field(body, "blink_ms", val, sizeof(val));
-    uint32_t blink_ms = (uint32_t)atoi(val);
-    if (blink_ms < 100)  blink_ms = 100;
-    if (blink_ms > 3000) blink_ms = 3000;
-    nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_BLINK_MS, blink_ms);
-    ESP_LOGI(TAG, "blink_ms: %"PRIu32, blink_ms);
 
     free(body);
 

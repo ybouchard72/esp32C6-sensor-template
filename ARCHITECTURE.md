@@ -24,13 +24,15 @@ La contrainte principale du template est de combiner **deep sleep** et **mise à
 
 ## Hardware supporté
 
+Ce template est développé et testé exclusivement sur **ESP32-C6**. C'est le seul chip officiellement supporté.
+
 | Chip | Support | Notes |
 |---|---|---|
-| ESP32-C6 | Référence | Board de dev : Adafruit ESP32-C6 Feather STEMMA QT |
-| ESP32-C3 | Prévu | Budget, RISC-V, BLE 5 |
-| ESP32-S3 | Prévu | Plus de RAM |
-| ESP32 (original) | Prévu | Xtensa dual-core |
-| ESP8266 | Non supporté | Pas d'ESP-IDF, écosystème en fin de vie |
+| ESP32-C6 | ✅ Supporté | Board de référence : Adafruit ESP32-C6 Feather STEMMA QT |
+| ESP32-C3 | ⚠️ Non testé | En principe possible — adaptations requises (voir README) |
+| ESP32-S3 | ⚠️ Non testé | En principe possible — adaptations requises (voir README) |
+| ESP32 (original) | ⚠️ Non testé | En principe possible — adaptations requises (voir README) |
+| ESP8266 | ❌ Non supporté | Pas d'ESP-IDF, écosystème en fin de vie |
 
 ### Adafruit ESP32-C6 Feather (board de référence)
 
@@ -128,7 +130,6 @@ RST × 3  →  5 flashs rouges rapides → reboot
 | `LED_ERROR_BLINK` | Rouge | Rapide (250ms) | Oui |
 | `LED_WIFI_CONNECTING` | Jaune | Rapide (250ms) | **Non** |
 | `LED_WIFI_OK` | Vert | Fixe | **Non** |
-| `LED_BLINK_DEMO` | Vert | Période variable | **Non** |
 
 **Mode silencieux :** activé sur les réveils deep sleep (timer). Les états de progression (connecting, OK, demo) sont supprimés pour économiser l'énergie et éviter d'inutilement allumer les LEDs lors des cycles normaux.
 
@@ -164,7 +165,6 @@ Le NVS (Non-Volatile Storage) est une partition flash séparée. Elle **survit a
 | `influx_bucket` | str | Bucket InfluxDB |
 | `batt_low_thr` | u32 | Seuil batterie faible (%) |
 | `batt_low_mul` | u32 | Multiplicateur intervalle si batterie faible |
-| `blink_ms` | u32 | **Démo :** fréquence clignotement LED post-connexion |
 | `rst_count` | u32 | Compteur resets consécutifs (factory reset) |
 | `pending_rst` | u32 | Flag : factory reset en attente de confirmation |
 
@@ -187,7 +187,7 @@ Authorization: Bearer {cfg_token}
   "influx_url": "http://influxdb:8086",
   "influx_token": "...",
   "influx_bucket": "sensors",
-  "sleep_interval_s": 300,
+  "sleep_interval": 300,
   "device_name": "station_meteo_toit",
   "batt_low_threshold": 20,
   "batt_low_multiplier": 3

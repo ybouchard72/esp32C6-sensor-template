@@ -15,10 +15,8 @@ typedef enum {
     // -- Supprimés en mode silencieux (wakeup normal) --
     LED_WIFI_CONNECTING,// Jaune rapide  — tentative WiFi
     LED_WIFI_OK,        // Vert fixe     — connecté (3s puis off)
-    LED_BLINK_DEMO,     // Vert clignotant — période définie par led_indicator_set_blink_ms()
 } led_state_t;
 
 void led_indicator_init(void);
 void led_indicator_set(led_state_t state);
 void led_indicator_silence(bool silent);
-void led_indicator_set_blink_ms(uint32_t ms);
