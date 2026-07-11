@@ -103,17 +103,32 @@ void app_main(void)
     wifi_manager_init();
     wifi_mgr_result_t result = wifi_manager_connect(10000);
 
+    // Boot stable — remet le compteur à zéro avant toute opération réseau
+    // (évite que des crashs OTA/config déclenchent un factory reset)
+    nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_RST_CNT, 0);
+
     if (result == WIFI_MGR_OK) {
         ESP_LOGI(TAG, "WiFi connecté");
+        led_indicator_set(LED_WIFI_OK);
 
         // 1. Confirmer que ce firmware fonctionne (annule rollback OTA)
         ota_manager_mark_valid();
 
         // 2. Mettre à jour la config distante si une nouvelle version est disponible
-        config_manager_fetch();
+        config_mgr_result_t cfg_result = config_manager_fetch();
+        if (cfg_result != CONFIG_MGR_OK && cfg_result != CONFIG_MGR_NO_CHANGE) {
+            ESP_LOGW(TAG, "Config inaccessible (code %d)", cfg_result);
+            led_indicator_set(LED_CONFIG_ERROR);
+            vTaskDelay(pdMS_TO_TICKS(3000));
+        }
 
         // 3. Vérifier et télécharger le firmware (reboot si mise à jour)
-        ota_manager_check();
+        ota_mgr_result_t ota_result = ota_manager_check();
+        if (ota_result == OTA_MGR_FAILED) {
+            ESP_LOGW(TAG, "OTA échoué");
+            led_indicator_set(LED_OTA_ERROR);
+            vTaskDelay(pdMS_TO_TICKS(3000));
+        }
 
     } else if (result == WIFI_MGR_TIMEOUT) {
         ESP_LOGW(TAG, "WiFi timeout");
@@ -122,9 +137,6 @@ void app_main(void)
         ESP_LOGE(TAG, "WiFi échoué");
         led_indicator_set(LED_ERROR);
     }
-
-    // Boot stable → remet le compteur à zéro
-    nvs_mgr_set_u32(NVS_NS_CFG, NVS_KEY_RST_CNT, 0);
 
     // TODO: battery_monitor_init() + sensor_read() + influx_client_post_line()
 

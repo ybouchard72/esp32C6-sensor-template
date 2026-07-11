@@ -14,6 +14,10 @@ CONFIG_ESP_WIFI_ENABLED=y
 # OTA - HTTPS obligatoire
 CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=n
 
+# Stack du main task — doit être assez grand pour TLS GitHub (OTA) + TLS config
+# La TLS mbedTLS consomme ~6-8KB de stack. 12KB est une valeur sûre.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
+
 # Power management
 CONFIG_PM_ENABLE=y
 

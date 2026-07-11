@@ -20,9 +20,9 @@
 #define PROV_DONE_BIT    BIT0
 #define MAX_SCAN_APS     15
 
-// Valeurs pré-remplies — modifier selon le déploiement
-#define GITHUB_URL_DEFAULT  "https://api.github.com/repos/"
-#define CONFIG_URL_DEFAULT  "https://tourignybouchard.ddns.net/"
+// URL de base du serveur de config — modifier selon le déploiement
+// La config URL complète est dérivée automatiquement : CONFIG_BASE_URL + "iot/" + device_name + ".json"
+#define CONFIG_BASE_URL     "https://tourignybouchard.ddns.net/"
 
 static EventGroupHandle_t s_done = NULL;
 static httpd_handle_t     s_http = NULL;
@@ -34,7 +34,7 @@ static char s_scan_opts[SCAN_BUF_SIZE] = {0};
 // -------------------------------------------------------
 // HTML
 // -------------------------------------------------------
-// Placeholders dans l'ordre : device_name, select_options, github_url, config_url
+// Placeholders dans l'ordre : device_name, select_options
 static const char FORM_HTML[] =
     "<!DOCTYPE html><html lang='fr'><head>"
     "<meta charset='utf-8'>"
@@ -84,15 +84,16 @@ static const char FORM_HTML[] =
     "function sc(x){if(x.value==='__'){t.style.display='block';t.value='';t.required=true;t.focus();}else{t.style.display='none';t.value=x.value;t.required=false;}}"
     "</script>"
     "<label>Mot de passe</label>"
-    "<input name='pass' type='password' autocomplete='new-password'>"
-    "<div class='sec'>Firmware OTA</div>"
-    "<label>GitHub Release URL</label>"
-    "<input name='github_url' type='text' value='%s'>"
-    "<div class='sec'>Configuration distante</div>"
-    "<label>Config URL</label>"
-    "<input name='config_url' type='text' value='%s'>"
+    "<input name='pass' type='password' id='pw' autocomplete='new-password'>"
+    "<p style='font-size:.82em;color:#007aff;cursor:pointer;margin:-8px 0 12px;text-align:right'"
+    " onclick=\"var p=document.getElementById('pw');p.type=p.type==='password'?'text':'password'\""
+    ">Afficher&#160;/&#160;Cacher</p>"
+    "<div class='sec'>Appareil</div>"
+    "<label>Nom du device</label>"
+    "<input name='device_name' type='text' placeholder='blink_node' required autocomplete='off'>"
+    "<div class='hint'>La config sera charg&#233;e depuis&#160;: " CONFIG_BASE_URL "iot/{nom}.json</div>"
     "<label>Token d&#39;acc&#232;s</label>"
-    "<input name='cfg_token' type='password'>"
+    "<input name='cfg_token' type='text' autocomplete='off'>"
     "<button type='submit'>Enregistrer &#x2192;</button>"
     "</form></div></body></html>";
 
@@ -253,9 +254,7 @@ static esp_err_t form_get_handler(httpd_req_t *req)
 
     snprintf(html, html_len, FORM_HTML,
              name,
-             s_scan_opts,
-             GITHUB_URL_DEFAULT,
-             CONFIG_URL_DEFAULT);
+             s_scan_opts);
 
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     httpd_resp_send(req, html, (ssize_t)strlen(html));
@@ -288,13 +287,15 @@ static esp_err_t provision_post_handler(httpd_req_t *req)
     parse_field(body, "pass",       val, sizeof(val));
     nvs_mgr_set_str(NVS_NS_PROV, NVS_KEY_WIFI_PASS,    val);
 
-    parse_field(body, "github_url", val, sizeof(val));
-    nvs_mgr_set_str(NVS_NS_PROV, NVS_KEY_GITHUB_URL,   val);
-    ESP_LOGI(TAG, "GitHub URL: %s", val);
-
-    parse_field(body, "config_url", val, sizeof(val));
-    nvs_mgr_set_str(NVS_NS_PROV, NVS_KEY_CONFIG_URL,   val);
-    ESP_LOGI(TAG, "Config URL: %s", val);
+    // Nom du device → dériver la config URL automatiquement
+    parse_field(body, "device_name", val, sizeof(val));
+    ESP_LOGI(TAG, "Device name: %s", val);
+    if (val[0] != '\0') {
+        char config_url[320];
+        snprintf(config_url, sizeof(config_url), "%siot/%s.json", CONFIG_BASE_URL, val);
+        nvs_mgr_set_str(NVS_NS_PROV, NVS_KEY_CONFIG_URL, config_url);
+        ESP_LOGI(TAG, "Config URL: %s", config_url);
+    }
 
     parse_field(body, "cfg_token",  val, sizeof(val));
     nvs_mgr_set_str(NVS_NS_PROV, NVS_KEY_CONFIG_TOKEN, val);

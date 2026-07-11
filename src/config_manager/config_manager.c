@@ -27,6 +27,7 @@ static void parse_into_struct(const char *json)
     s_cfg.influx_url[0]       = '\0';
     s_cfg.influx_token[0]     = '\0';
     s_cfg.influx_bucket[0]    = '\0';
+    s_cfg.github_url[0]       = '\0';
 
     int32_t v;
     if (json_get_int(json, "sleep_interval",      &v)) s_cfg.sleep_interval      = (uint32_t)v;
@@ -37,6 +38,7 @@ static void parse_into_struct(const char *json)
     json_get_str(json, "influx_url",    s_cfg.influx_url,    sizeof(s_cfg.influx_url));
     json_get_str(json, "influx_token",  s_cfg.influx_token,  sizeof(s_cfg.influx_token));
     json_get_str(json, "influx_bucket", s_cfg.influx_bucket, sizeof(s_cfg.influx_bucket));
+    json_get_str(json, "github_url",    s_cfg.github_url,    sizeof(s_cfg.github_url));
 
     s_cfg_ready = true;
 }

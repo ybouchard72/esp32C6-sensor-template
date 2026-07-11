@@ -15,6 +15,7 @@ typedef struct {
     char     influx_url[256];
     char     influx_token[128];
     char     influx_bucket[64];
+    char     github_url[256];      // GitHub releases API URL — lu depuis le JSON de config
 } app_config_t;
 
 typedef enum {

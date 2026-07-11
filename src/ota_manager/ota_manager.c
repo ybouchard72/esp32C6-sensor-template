@@ -1,5 +1,6 @@
 #include "ota_manager.h"
 #include "nvs_manager/nvs_manager.h"
+#include "config_manager/config_manager.h"
 #include "json_utils/json_utils.h"
 #include "led_indicator/led_indicator.h"
 #include "esp_log.h"
@@ -107,11 +108,15 @@ void ota_manager_mark_valid(void)
 
 ota_mgr_result_t ota_manager_check(void)
 {
+    // GitHub URL vient maintenant du fichier de config distant
     char api_url[256] = {0};
-    nvs_mgr_get_str(NVS_NS_PROV, NVS_KEY_GITHUB_URL, api_url, sizeof(api_url));
+    const app_config_t *cfg = config_get();
+    if (cfg->github_url[0] != '\0') {
+        strncpy(api_url, cfg->github_url, sizeof(api_url) - 1);
+    }
 
     if (api_url[0] == '\0') {
-        ESP_LOGW(TAG, "URL GitHub non configurée");
+        ESP_LOGW(TAG, "github_url absent de la config distante");
         return OTA_MGR_NO_URL;
     }
 

@@ -71,6 +71,16 @@ static void blink_task(void *arg)
                 on = !on;
                 period = pdMS_TO_TICKS(BLINK_FAST_MS);
                 break;
+            case LED_CONFIG_ERROR:
+                set_color(0, on ? BRIGHTNESS : 0, on ? BRIGHTNESS : 0); // Cyan lent
+                on = !on;
+                period = pdMS_TO_TICKS(BLINK_SLOW_MS);
+                break;
+            case LED_OTA_ERROR:
+                set_color(on ? BRIGHTNESS : 0, on ? (BRIGHTNESS / 3) : 0, 0); // Orange rapide
+                on = !on;
+                period = pdMS_TO_TICKS(BLINK_FAST_MS);
+                break;
 
             // --- Indicateurs de progression (supprimés en mode silencieux) ---
             case LED_WIFI_CONNECTING:

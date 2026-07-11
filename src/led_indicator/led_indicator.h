@@ -12,6 +12,8 @@ typedef enum {
     LED_OTA,            // Magenta rapide— mise à jour en cours
     LED_ERROR,          // Rouge fixe    — erreur
     LED_ERROR_BLINK,    // Rouge rapide  — erreur critique
+    LED_CONFIG_ERROR,   // Cyan lent     — config distante inaccessible
+    LED_OTA_ERROR,      // Orange rapide — OTA échoué
     // -- Supprimés en mode silencieux (wakeup normal) --
     LED_WIFI_CONNECTING,// Jaune rapide  — tentative WiFi
     LED_WIFI_OK,        // Vert fixe     — connecté (3s puis off)
