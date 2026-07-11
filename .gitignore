@@ -10,3 +10,5 @@ managed_components/
 .DS_Store
 **/.DS_Store
 .vscode/c_cpp_properties.json
+INFLUXDB3_MANUAL.md
+PROVISIONING_BLINK.md
